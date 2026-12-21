@@ -123,6 +123,13 @@ internal sealed class Settings
         return settings;
     }
 
+    public void CheckCurrent()
+    {
+        var current = File.Exists(FilePath) ? Load(FilePath) : Defaults(FilePath);
+        if (current.Render() != Render())
+            throw new ConfigurationError("Settings changed. Reopen litectl before continuing.");
+    }
+
     public static string Example() => Defaults("settings.toml").With("litellm.management_key","${LITELLM_MANAGEMENT_KEY}").Render();
 
     // Serialize the original environment reference, never its resolved value.

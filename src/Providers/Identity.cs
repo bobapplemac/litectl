@@ -51,7 +51,7 @@ internal sealed record ModelName(string Id, string Title, bool Provisional = fal
 }
 
 internal sealed record Offering(ProviderDefinition Provider, CatalogModel Model, string Route, ModelName Name,
-    string Group, string Evidence, bool ConfirmIdentity, bool Dynamic, bool Synthetic, string[] Variants)
+    string Group, string Evidence, bool ConfirmIdentity, bool Dynamic, bool Synthetic, string[] Variants, ModelName? Suggested = null)
 {
     public string Key => Registry.Key(Provider.Id, Route);
     public string Alias => Registry.Key(Provider.Id, Name.Id);

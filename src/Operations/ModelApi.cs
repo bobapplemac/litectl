@@ -55,27 +55,6 @@ internal sealed partial class ModelApi(HttpClient http, Settings settings, Func<
         (await Inventory(cancellation, id)).SingleOrDefault()
         ?? throw new ConfigurationError("The deployment was no longer visible during verification.");
 
-    public async Task VerifyCredential(string name, CancellationToken cancellation)
-    {
-        JsonElement json;
-        try
-        {
-            // LiteLLM's path converter supports slash-delimited names. Encode each segment separately.
-            string[] segments = name.Split('/');
-            if (segments.Any(segment => segment is "" or "." or ".."))
-                throw new ConfigurationError("The configured credential name is invalid for a named lookup.");
-            string path = string.Join('/', segments.Select(Uri.EscapeDataString));
-            json = await Management(HttpMethod.Get, "/credentials/by_name/" + path, "LiteLLM named credential lookup", null, cancellation);
-        }
-        catch (ApiError error) when (error.Status == HttpStatusCode.NotFound)
-        {
-            throw new ConfigurationError("The named LiteLLM credential was not found.");
-        }
-
-        if (Deployment.Text(json, "credential_name") != name)
-            throw new ConfigurationError("LiteLLM did not verify the configured named credential.");
-    }
-
     public Task<JsonElement> Registry(CancellationToken cancellation) =>
         Public(new Uri("https://models.dev/catalog.json"), cancellation);
 
@@ -137,18 +116,32 @@ internal sealed partial class ModelApi(HttpClient http, Settings settings, Func<
         return Litectl.Catalog.WithDetails(provider, model, data);
     }
 
+    private ProviderRequest Request(ProviderDefinition provider, string? model)
+    {
+        string? Resolve(string name)
+        {
+            var value = environment(name);
+            if (!string.IsNullOrEmpty(value) && settings.Configured
+                && (settings.Get<string>("litellm.management_key") == "${" + name + "}" || value == key.Value))
+                throw new ConfigurationError("Use a separate catalog credential.");
+            return value;
+        }
+        return ProviderRequest.Resolve(provider, model, Resolve);
+    }
+
+    // Bind private caches and presence history to the request, without storing resolved headers.
+    public string CatalogScope(Manifest manifest)
+    {
+        var request = Request(manifest.Definition, null);
+        var inputs = request.Headers.Where(p => p.Key != "User-Agent").OrderBy(p => p.Key);
+        return Disk.Hash(manifest.Unresolved + "\n" + JsonSerializer.Serialize(inputs) + "\n" + request.Body?.ToJsonString());
+    }
+
     private Task<JsonElement> Fetch(ProviderDefinition provider, string? model, CancellationToken cancellation,
         Action<HttpResponseMessage>? inspect = null)
     {
-        var request = ProviderRequest.Resolve(provider, model, environment);
+        var request = Request(provider, model);
         IReadOnlyDictionary<string, string> headers = request.Headers;
-        if (key.IsValueCreated || settings.Configured)
-        {
-            var auth = provider.Catalog.Authentication;
-            if (auth.Type != "none" && (auth.Value == settings.Get<string>("litellm.management_key")
-                || headers.Values.Contains(key.Value) || headers.Values.Contains("Bearer " + key.Value)))
-                throw new ConfigurationError("Use a separate catalog credential.");
-        }
         if (model is null && provider.Catalog.Completeness is not null)
             headers = new Dictionary<string, string>(headers, StringComparer.OrdinalIgnoreCase) { ["Cache-Control"] = "no-cache" };
         return Send(new HttpMethod(request.Method), request.Url, headers, request.Body?.ToJsonString(),
@@ -172,10 +165,11 @@ internal sealed partial class ModelApi(HttpClient http, Settings settings, Func<
             try
             {
                 using var request = new HttpRequestMessage(method, uri);
+                request.Headers.UserAgent.ParseAdd("litectl/" + Program.Revision);
                 request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
                 foreach (var (name, value) in headers)
                 {
-                    if (!request.Headers.TryAddWithoutValidation(name, value))
+                    if (!name.Equals("User-Agent", StringComparison.OrdinalIgnoreCase) && !request.Headers.TryAddWithoutValidation(name, value))
                         throw new ConfigurationError("A configured request header could not be sent.");
                 }
                 if (body is not null)
