@@ -243,6 +243,7 @@ internal static partial class Metadata
         if (windows.ValueKind != JsonValueKind.Array || windows.GetArrayLength() is < 1 or > 24)
             throw new FormatException();
         var times = new List<string>();
+        var hours = new HashSet<int>();
         foreach (JsonElement window in windows.EnumerateArray())
         {
             JsonElement start = Read(window, rule.StartHourPath!);
@@ -251,6 +252,8 @@ internal static partial class Metadata
                 || end.ValueKind != JsonValueKind.Number || !end.TryGetInt32(out int b) || b is < 0 or > 24
                 || a == b)
                 throw new FormatException();
+            for (int hour = a; hour < (b > a ? b : b + 24); hour++)
+                if (!hours.Add(hour % 24)) throw new FormatException();
             times.Add(FormattableString.Invariant($"{a:00}:00-{b % 24:00}:00"));
         }
 
