@@ -12,3 +12,7 @@ docs:
 
 docs-check:
 	$(DOCS) -e LITECTL_DOCS=check
+
+.PHONY: publish
+publish:
+	./tools/publish.sh

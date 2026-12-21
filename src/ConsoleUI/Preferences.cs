@@ -92,7 +92,10 @@ internal sealed partial class Tui
             new("cache", "Catalog cache", CacheMenu),
             new("color", "Appearance", () => nav.Push(() => new("Accent color",
                 new[] { "cyan", "blue", "magenta", "green", "yellow", "white" }.Select(color =>
-                    new Choice(color, color + (color == settings.Accent ? "   current" : ""), () => Change("appearance.accent", color))))))
+                    new Choice(color, color + (color == settings.Accent ? "   current" : ""), () => Change("appearance.accent", color)))))),
+            new("identity", "Saved model identities", Identities),
+            new("doctor", "Read-only diagnostics", Diagnostics),
+            new("updates", "Updates and revision", UpdateMenu)
         ], [settings.Configured ? settings.Gateway : "No gateway configured", settings.FilePath]);
 
     private void Policy()

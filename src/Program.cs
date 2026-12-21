@@ -1,14 +1,122 @@
+using System.CommandLine;
 using System.Reflection;
+using System.Text.Json;
+using Litectl.ConsoleUI;
 
 namespace Litectl;
 
 internal static class Program
 {
     public static readonly string Revision = typeof(Program).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion;
-    public static async Task<int> Main(string[] args)
+    public static Task<int> Main(string[] args) => Run(args, Console.Out, Console.Error);
+
+    public static async Task<int> Run(string[] args, TextWriter output, TextWriter error, HttpMessageHandler? handler = null,
+        Func<string, string?>? environment = null)
     {
-        if (args.Length > 0 || Console.IsInputRedirected || Console.IsOutputRedirected) return 2;
-        using var client = ModelApi.OpenClient(null);
-        return await new ConsoleUI.Tui(Settings.Load(null), client).Run(default);
+        var root = new RootCommand("Browse models and manage selected LiteLLM deployments. Run with no arguments for the console.");
+        var config = new Option<string?>("--config") { Description = "Use this settings.toml file.", Recursive = true };
+        var dry = new Option<bool>("--dry-run") { Description = "Preview live changes without writing anything." };
+        root.Options.Add(config);
+        root.SetAction(async (parse, token) =>
+        {
+            if (Console.IsInputRedirected || Console.IsOutputRedirected)
+                throw new ConfigurationError("The console requires an interactive terminal. Use --help for commands.");
+            if (Environment.UserName == "root" && Environment.ProcessPath == "/opt/litectl/litectl")
+                throw new ConfigurationError("Open the console as the designated runtime user.");
+            var settings = Settings.Load(parse.GetValue(config));
+            using var client = ModelApi.OpenClient(handler);
+            using var logging = Logging.Open(settings, allowFiles: true, terminal: true);
+            logging.GetLogger("console").Debug("Console opened.");
+            var console = new Tui(settings, client);
+            int result = await console.Run(token);
+            if (console.InstallRevision is { } requested)
+                return await new Releases(client, Revision).Update(false, requested, output, token);
+            return result;
+        });
+
+        void Command(string name, string description)
+        {
+            var cmd = new Command(name, description);
+            var json = new Option<bool>("--json") { Description = "Emit one JSON result on standard output." };
+            cmd.Options.Add(json);
+            if (name == "sync") cmd.Options.Add(dry);
+            cmd.SetAction(async (parse, token) =>
+            {
+                bool preview = name == "sync" && parse.GetValue(dry);
+                var settings = Settings.Load(parse.GetValue(config));
+                using var logging = Logging.Open(settings, allowFiles: name == "sync" && !preview, terminal: false);
+                using var client = ModelApi.OpenClient(handler);
+                var manager = new Manager(settings, new(client, settings, environment ?? Environment.GetEnvironmentVariable));
+                var report = name switch
+                {
+                    "status" => manager.Status(),
+                    "doctor" => await manager.Doctor(token),
+                    _ => Report.Reconcile(await manager.Sync(preview, null, token), preview)
+                };
+                if (name == "sync")
+                {
+                    var log = logging.GetLogger("sync");
+                    if (report.Success) log.Info(report.Summary);
+                    else log.Warn(report.Summary);
+                }
+                Print(report, output, parse.GetValue(json));
+                return report.Success ? 0 : 1;
+            });
+            root.Subcommands.Add(cmd);
+        }
+        Command("sync", "Refresh metadata and evaluate availability for all managed deployments.");
+        Command("status", "Read local state and cache freshness without contacting the gateway.");
+        Command("doctor", "Run read-only configuration, installation and LiteLLM checks.");
+
+        var update = new Command("update", "Install a signed GitHub release for this architecture.");
+        var check = new Option<bool>("--check") { Description = "Report the highest stable revision without installing." };
+        var revision = new Option<string?>("--revision") { Description = "Select an existing published revision, such as r42." };
+        update.Options.Add(check);
+        update.Options.Add(revision);
+        update.SetAction(async (parse, token) =>
+        {
+            using var client = ModelApi.OpenClient(handler);
+            return await new Releases(client, Revision).Update(parse.GetValue(check), parse.GetValue(revision), output, token);
+        });
+        root.Subcommands.Add(update);
+
+        try
+        {
+            var result = root.Parse(args);
+            if (result.Errors.Count > 0)
+                throw new ConfigurationError("Invalid arguments. See litectl --help.");
+            return await result.InvokeAsync(new InvocationConfiguration
+            {
+                Output = output, Error = error, EnableDefaultExceptionHandler = false
+            });
+        }
+        catch (Exception e)
+        {
+            string message = Frame.Plain(Problems.Describe(e));
+            error.WriteLine(message);
+            if (args.Contains("--json"))
+                Print(new(args.FirstOrDefault(a => a is "status" or "doctor" or "sync") ?? "litectl", false,
+                    message, [], args.Contains("--dry-run")), output, true);
+            return e is OperationCanceledException ? 130 : 1;
+        }
+    }
+
+    internal static void Print(Report report, TextWriter output, bool json)
+    {
+        if (json)
+        {
+            output.WriteLine(JsonSerializer.Serialize(report, Disk.Json));
+            return;
+        }
+        output.WriteLine(Frame.Plain(report.Summary));
+        foreach (var item in report.Results)
+        {
+            string status = item.Success ? "" : "FAILED ";
+            string source = item.Provider.Length > 0 ? item.Provider + " " : "";
+            string evidence = item.Absences.HasValue ? $" · absences {item.Absences}" : "";
+            output.WriteLine(Frame.Plain($"{status}{source}{item.Target}   {item.Result}{evidence}"));
+            foreach (var line in Tui.Differences(item.Changes ?? [])) output.WriteLine("  " + Frame.Plain(line));
+            foreach (var note in item.Notes ?? []) output.WriteLine("  " + Frame.Plain(note));
+        }
     }
 }

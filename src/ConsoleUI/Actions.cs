@@ -12,7 +12,7 @@ internal sealed partial class Tui
         return new(settings, api);
     }
 
-    private static IEnumerable<string> Differences(IEnumerable<FieldChange> fields)
+    internal static IEnumerable<string> Differences(IEnumerable<FieldChange> fields)
     {
         foreach (var field in fields)
         {

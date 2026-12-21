@@ -18,6 +18,10 @@
     <PackageReference Include="Tomlyn" Version="0.19.0" />
     <PackageReference Include="XenoAtom.Terminal" Version="2.7.0" />
     <EmbeddedResource Include="Providers/Definitions/*.json" />
+    <EmbeddedResource Include="../install.sh" LogicalName="Litectl.install.sh" />
+    <EmbeddedResource Include="../LICENSE" LogicalName="Litectl.License" />
+    <EmbeddedResource Include="../NOTICE.md" LogicalName="Litectl.Notice" />
+    <EmbeddedResource Include="../docs/runtime-notices.txt" LogicalName="Litectl.RuntimeNotice" />
     <InternalsVisibleTo Include="Litectl.Tests" />
   </ItemGroup>
 </Project>

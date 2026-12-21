@@ -79,6 +79,7 @@ internal sealed class Navigation(params Page[] roots)
     public int MaxScroll { get; set; }
     public string Notice { get; set; } = "";
 
+    public void Exit() { CancelEdit(); Quit = true; }
     public void Go(int tab) { CancelEdit(); Tab = tab; }
     public void Push(Func<View> content, bool results = false) => pages[Tab].Push(new(content, results));
 

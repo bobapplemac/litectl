@@ -1,0 +1,121 @@
+using System.Runtime.InteropServices;
+
+namespace Litectl;
+
+internal sealed record Report(string Command, bool Success, string Summary, Outcome[] Results, bool DryRun = false)
+{
+    public static Report Reconcile(Outcome[] results, bool dry)
+    {
+        int passed = results.Count(r => r.Success);
+        string summary = results.Length == 0 ? "No managed deployments." :
+            $"{(dry ? "Preview" : "Sync")} · {passed} completed, {results.Length - passed} failed";
+        return new("sync", passed == results.Length, summary, results, dry);
+    }
+}
+
+internal sealed partial class Manager
+{
+    public Report Status()
+    {
+        if (!settings.Configured) return new("status", true, "Unconfigured. Run litectl in a terminal for setup.", []);
+        var state = State.Load(settings);
+        var files = ProviderFiles.Load(settings.Providers);
+        var cache = new BrowseCache(settings, api);
+        var items = new List<Outcome>();
+        foreach (var error in files.Errors) items.Add(new("definition", "", false, error));
+        items.Add(new("cache", "models.dev", true, cache.Names().Label(settings)));
+        foreach (var (id, manifest) in files.Providers)
+        {
+            var p = manifest.Definition;
+            var policy = !p.Enabled || !p.Sync.Enabled ? "suspended"
+                : !(p.Sync.AutoDisableMissingModels ?? settings.AutoDisable) ? "off"
+                : p.Catalog.Completeness == null ? "warning only" : $"requires {p.Sync.MissingModelConfirmations ?? settings.Threshold} qualifying absences";
+            var label = p.Enabled ? cache.Catalog(manifest).Label(settings) : "disabled";
+            items.Add(new("cache", id, true, $"{label} · auto-disable {policy} · {(state.For(p).Disconnected ? "disconnected" : "connection untested")}"));
+        }
+        foreach (var (id, owner) in state.Deployments)
+            items.Add(new(id, owner.Provider, true, $"{owner.Route} · {owner.Status ?? "sync unknown"} · verified {owner.LastVerified?.ToString("u") ?? "never"}",
+                Absences: owner.Presence?.Absences ?? 0));
+        foreach (var pending in state.Pending.Values)
+            items.Add(new(pending.Target, pending.Provider, true, $"Pending {pending.Action} since {pending.Started:u} · review in Deployments"));
+        var sync = state.LastSync?.ToString("u") ?? "never";
+        return new("status", files.Errors.Count == 0,
+            $"Local state · {state.Deployments.Count} managed · last sync {sync} · {state.Pending.Count} pending", [.. items]);
+    }
+
+    public async Task<Report> Doctor(CancellationToken token)
+    {
+        var files = ProviderFiles.Load(settings.Providers);
+        var state = State.Load(settings);
+        var items = new List<Outcome>();
+        void Check(string target, string message, bool okay = true) => items.Add(new(target, "", okay, message));
+        Check("Settings", settings.Configured ? "Verified · valid TOML" : "Unconfigured. Open the console to set up.", settings.Configured);
+        Check("State", $"Readable · {state.Deployments.Count} locally managed · {state.Pending.Count} pending");
+        Check("Runtime", $"{RuntimeInformation.OSDescription} · {RuntimeInformation.ProcessArchitecture} · {Program.Revision}");
+        var binary = Environment.ProcessPath!;
+        bool installed = binary == "/opt/litectl/litectl";
+        if (installed && OperatingSystem.IsLinux())
+        {
+            bool protectedBinary = (File.GetUnixFileMode(binary) & (UnixFileMode.GroupWrite | UnixFileMode.OtherWrite)) == 0;
+            bool linked = new FileInfo("/usr/local/bin/litectl").ResolveLinkTarget(true)?.FullName == binary;
+            Check("Installation", protectedBinary && linked ? "Verified link and mode" : "Check binary permissions and symlink", protectedBinary && linked);
+        }
+        else Check("Installation", "Portable or development build · system link untested");
+        try
+        {
+            var schedule = Cron.Status(settings, binary, await Cron.Read(token));
+            Check("Cron", schedule, schedule is "Installed" or "Off");
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            Check("Cron", Problems.Describe(e), !settings.Get<bool>("schedule.enabled"));
+        }
+        foreach (var issue in files.Errors) Check("Provider definition", issue, false);
+        foreach (var (id, manifest) in files.Providers)
+        {
+            if (!manifest.Definition.Enabled) { Check(id, "Disabled"); continue; }
+            try
+            {
+                api.CatalogScope(manifest);
+                Check(id, "Request configuration verified · network and inference untested");
+            }
+            catch (ConfigurationError e) { Check(id, e.Message, false); }
+        }
+        if (settings.Configured)
+        {
+            try
+            {
+                var rows = await api.Inventory(token);
+                Check("LiteLLM inventory", $"Verified · {rows.Count} visible deployments · complete visibility untested");
+                var routes = new Routes(files, state);
+                foreach (var id in state.Deployments.Keys)
+                {
+                    try
+                    {
+                        var binding = routes.Bind(await api.Read(id, token));
+                        Check(id, binding.Reason, binding.Ownership == Ownership.Managed);
+                    }
+                    catch (Exception e) when (e is ApiError or ConfigurationError) { Check(id, Problems.Describe(e), false); }
+                }
+                var used = state.Deployments.Values.Select(p => p.Credential).OfType<string>().ToHashSet();
+                var names = files.Providers.Values.Where(v => v.Definition.Enabled)
+                    .SelectMany(v => state.For(v.Definition).All()).Concat(used).Distinct().ToArray();
+                var found = await api.Discover(names, token);
+                Check("Credential list", found.Listing.ToString() + " · by-name checked separately");
+                foreach (string name in names)
+                {
+                    try
+                    {
+                        var item = await api.Lookup(name, token);
+                        Check(name, $"Named lookup {item.Status} · key contents untested", item.Status == Access.Verified || !used.Contains(name));
+                    }
+                    catch (Exception e) when (e is ApiError or ConfigurationError) { Check(name, Problems.Describe(e), false); }
+                }
+            }
+            catch (Exception e) when (e is ApiError or ConfigurationError) { Check("LiteLLM", Problems.Describe(e), false); }
+        }
+        Check("Write grants", "Untested · create, rename, PATCH, block, remove and credential writes");
+        Check("Inference", "Untested · no inference traffic sent");
+        return new("doctor", items.All(i => i.Success), "Read-only diagnostics", [.. items]);
+    }
+}

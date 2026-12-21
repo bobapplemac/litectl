@@ -1,0 +1,19 @@
+name: Verify litectl
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet restore Litectl.slnx
+      - run: dotnet test Litectl.slnx --no-restore
+      - run: make docs-check
+      - run: python3 tests/terminal_smoke.py src/bin/Debug/net10.0/litectl
+      - run: for file in install.sh tools/*.sh tests/*.sh; do bash -n "$file"; done
+      - run: dotnet publish src/Litectl.csproj -r linux-x64 --self-contained true -c Release -o artifacts/x64
+      - run: dotnet publish src/Litectl.csproj -r linux-arm64 --self-contained true -c Release -o artifacts/arm64

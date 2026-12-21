@@ -42,6 +42,8 @@ internal sealed partial class Tui
         if (gatewayError != null) return gatewayError;
         if (files.Errors.Count > 0) return files.Errors[0];
         if (state.Pending.Count > 0) return $"{state.Pending.Count} pending · open Deployments to review";
+        if (update?.Latest is { } latest && Releases.Number(latest) > Releases.Number(Program.Revision))
+            return $"litectl {latest} available · open Settings to update";
         if (loading > 0) return $"Refreshing {loading} source{(loading == 1 ? "" : "s")} · browsing available data";
         var failed = catalogs.Where(p => p.Value.Error != null).Select(p => p.Key).ToArray();
         if (failed.Length > 0) return "Check Providers · " + string.Join(", ", failed);
@@ -204,6 +206,7 @@ internal sealed partial class Tui
             credentials = CredentialList.Empty;
         }
         if (offline) return;
+        CheckAutomatically();
         if (names.Stale(settings) || refresh == "*")
             Background(source.RefreshNames, result => { names = result; Rebuild(); }, e => names = names with { Error = Problems.Describe(e) });
         foreach (var (id, snapshot) in catalogs)

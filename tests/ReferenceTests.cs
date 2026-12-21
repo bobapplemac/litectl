@@ -35,11 +35,12 @@ public class ReferenceTests
 
     // Developer-only. The same test renders in memory, writes explicitly or compares byte for byte.
     [Fact]
-    public void ReferenceFiles()
+    public async Task ReferenceFiles()
     {
         var providers = ProviderFiles.BuiltIns();
         var files = new Dictionary<string, string>
         {
+            ["docs/CLI.md"] = await Help(),
             ["examples/settings.toml"] = Settings.Example(),
             ["examples/providers/example.json"] = ProviderManifest.Parse(Template).Unresolved,
             ["docs/provider.schema.json"] = ProviderSchema.Generate(),
@@ -67,6 +68,23 @@ public class ReferenceTests
             else if (!File.Exists(path) || !File.ReadAllBytes(path).SequenceEqual(bytes)) stale.Add(name);
         }
         Assert.True(stale.Count == 0, "Missing or stale generated files — " + string.Join(", ", stale));
+    }
+
+    private static async Task<string> Help()
+    {
+        var doc = new StringBuilder("# Command line\n\nGenerated from the application help. Run `make docs` to refresh.\n");
+        string currentName = new System.CommandLine.RootCommand().Name;
+        foreach (string command in new[] { "", "sync", "status", "doctor", "update" })
+        {
+            using var output = new StringWriter();
+            string[] args = command.Length == 0 ? ["--help"] : [command, "--help"];
+            Assert.Equal(0, await Program.Run(args, output, output));
+            var help = output.ToString().Replace("  " + currentName + " ", "  litectl ");
+            doc.AppendLine().AppendLine(("## litectl " + command).TrimEnd()).AppendLine().AppendLine("```text");
+            foreach (var line in help.TrimEnd().Split('\n')) doc.AppendLine(line.TrimEnd());
+            doc.AppendLine("```");
+        }
+        return doc.ToString();
     }
 
     private static string ProviderReference(IDictionary<string, Manifest> providers)

@@ -53,14 +53,47 @@ internal static class Disk
         finally { File.Delete(temp); }
     }
 
-    public static async Task<FileStream> Acquire(string directory, CancellationToken token, int timeoutMs = 5000)
+    private sealed class Lease(FileStream local, FileStream? installed) : IDisposable
+    {
+        public void Dispose()
+        {
+            local.Dispose();
+            installed?.Dispose();
+        }
+    }
+
+    // On Linux FileShare.Read takes a shared flock. The installer uses an exclusive flock
+    // on the same protected file across all configuration directories.
+    private static IDisposable LeaseFor(FileStream local)
+    {
+        FileStream? installed = null;
+        try
+        {
+            if (Environment.ProcessPath == "/opt/litectl/litectl")
+            {
+                installed = File.Open("/opt/litectl/.install.lock", FileMode.Open, FileAccess.Read, FileShare.Read);
+                var marker = File.ReadAllText("/opt/litectl/.litectl").Trim().Split(' ');
+                if (marker.Length != 2 || marker[1] != Program.Revision)
+                    throw new ConfigurationError("Installed revision changed. Restart litectl.");
+            }
+            return new Lease(local, installed);
+        }
+        catch
+        {
+            installed?.Dispose();
+            local.Dispose();
+            throw;
+        }
+    }
+
+    public static async Task<IDisposable> Acquire(string directory, CancellationToken token, int timeoutMs = 5000)
     {
         MakeDirectory(directory);
         long start = Environment.TickCount64;
         while (true)
         {
             token.ThrowIfCancellationRequested();
-            try { return Open(Path.Combine(directory, "litectl.lock"), FileMode.OpenOrCreate); }
+            try { return LeaseFor(Open(Path.Combine(directory, "litectl.lock"), FileMode.OpenOrCreate)); }
             catch (IOException)
             {
                 if (Environment.TickCount64 - start >= timeoutMs)
