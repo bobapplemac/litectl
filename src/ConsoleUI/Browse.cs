@@ -154,6 +154,13 @@ internal sealed partial class Tui
         var o = offers.FirstOrDefault(o => o.Key == key);
         if (o == null) return new("Offering unavailable", [new("back", "Back", nav.Back)], ["Refresh or choose another route."]);
         List<Choice> choices = [new("provider", "Provider and credentials", () => Provider(o.Provider.Id))];
+        if (!offline)
+        {
+            if (!settings.Configured) choices.Insert(0, new("setup", "Connect to LiteLLM", Setup));
+            else if (!state.Connected(o.Provider, credentials))
+                choices.Insert(0, new("connect", $"Connect {o.Provider.DisplayName}", () => ConnectionMenu(o.Provider)));
+            else choices.Insert(0, new("add", "Preview registration", () => Preview(new(ActionKind.Add, o.Route, o.Provider.Id))));
+        }
         if ((o.Model.Weights ?? o.Model.BaseModel) is { } repo)
             choices.Add(new("hf", "Check Hugging Face reference", () => Run("Checking " + repo,
                 ct => cache.Repository(repo, offline, ct), result => nav.Message("Repository", result.Label(settings),

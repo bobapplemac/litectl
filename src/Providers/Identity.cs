@@ -198,6 +198,12 @@ internal sealed class Resolver
         return new(provider, model, route, name, group, reason, confirm, false, false, variants.Select(x => x.Label).ToArray());
     }
 
+    public static ModelName UseCanonical(Offering offer, Canonical canonical)
+    {
+        var variants = (offer.Provider.Variants ?? []).Where(v => offer.Variants.Contains(v.Label)).ToArray();
+        return Compose(new(canonical.Id, canonical.Title), variants);
+    }
+
     private static ModelName Compose(ModelName model, Variant[] variants)
     {
         var id = model.Id;

@@ -82,6 +82,11 @@ internal sealed class Navigation(params Page[] roots)
     public void Go(int tab) { CancelEdit(); Tab = tab; }
     public void Push(Func<View> content, bool results = false) => pages[Tab].Push(new(content, results));
 
+    public void PopTo(Page page)
+    {
+        while (!AtRoot && Page != page) Back();
+    }
+
     public void Back()
     {
         if (!AtRoot) pages[Tab].Pop();
