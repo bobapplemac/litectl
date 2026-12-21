@@ -63,7 +63,7 @@ internal sealed partial class Tui
             new("adopt", "Select deployments to adopt", () => SelectDeployments(true)),
             new("sync", "Preview sync", () => nav.Push(() => new("Sync scope",
                 [new("all", "All managed", () => PreviewSync(null)), new("selected", "Select deployments", () => SelectDeployments(false))]))),
-            new("pending", $"Review pending actions   {state.Pending.Count}", PendingActions),
+            new("pending", $"Review pending actions   {PendingCount}", PendingActions),
             new("refresh", "Refresh inventory", () => Reload(start: true))
         ], [online ? $"{deployments.Length} visible · discovery never adopts"
             : gatewayError ?? (offline ? "Offline" : "Waiting for a LiteLLM connection")]);

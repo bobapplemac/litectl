@@ -14,7 +14,7 @@ internal sealed record Baseline(int Count, DateTimeOffset Accepted);
 
 internal sealed record Managed(string Provider, string Route, string? Credential, string Fingerprint,
     ModelName Name, DateTimeOffset Since, Presence? Presence = null, DateTimeOffset? LastVerified = null,
-    string? Status = null, bool AutoBlocked = false);
+    string? Status = null, bool AutoBlocked = false, string? Review = null);
 
 [System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<ActionKind>))]
 internal enum ActionKind { Add, Adopt, Rename, Release, Enable, Disable, Remove, Sync, AutoDisable, CreateKey, UpdateKey }
@@ -56,7 +56,8 @@ internal sealed class State
         var name = decision.Name;
         bool agrees = candidate.Name.Id == name.Id && candidate.Name.Title == name.Title;
         bool changed = decision.Evidence != Evidence(candidate) ||
-            !candidate.Name.Provisional && !agrees && decision.Candidate != candidate.Name;
+            (!candidate.Name.Provisional || candidate.Evidence.StartsWith("Conflicting", StringComparison.Ordinal))
+            && !agrees && decision.Candidate != candidate.Name;
         if (agrees && !candidate.Name.Provisional) name = name with { Provisional = false };
         return candidate with
         {

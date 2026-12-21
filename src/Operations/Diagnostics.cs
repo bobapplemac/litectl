@@ -39,8 +39,9 @@ internal sealed partial class Manager
         foreach (var pending in state.Pending.Values)
             items.Add(new(pending.Target, pending.Provider, true, $"Pending {pending.Action} since {pending.Started:u} · review in Deployments"));
         var sync = state.LastSync?.ToString("u") ?? "never";
+        int suspended = state.Deployments.Values.Count(m => m.Review != null);
         return new("status", files.Errors.Count == 0,
-            $"Local state · {state.Deployments.Count} managed · last sync {sync} · {state.Pending.Count} pending", [.. items]);
+            $"Local state · {state.Deployments.Count} managed · last sync {sync} · {state.Pending.Count} pending · {suspended} suspended", [.. items]);
     }
 
     public async Task<Report> Doctor(CancellationToken token)

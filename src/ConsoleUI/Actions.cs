@@ -50,6 +50,7 @@ internal sealed partial class Tui
     private static IEnumerable<string> OutcomeLines(Outcome item)
     {
         yield return $"{(item.Success ? "OK" : "Failed")}   {item.Provider}   {item.Target}";
+        if (item.Alias != null) yield return item.Alias;
         yield return item.Result;
         foreach (var line in Differences(item.Changes ?? [])) yield return line;
         foreach (var note in item.Notes ?? []) yield return note;
@@ -174,7 +175,20 @@ internal sealed partial class Tui
     }
 
     private void PendingActions() => nav.Push(() => new("Interrupted operations",
-        state.Pending.Select(pair => new Choice(pair.Key, $"{pair.Value.Action}   {pair.Value.Provider}   {pair.Value.Target}", () =>
+        state.Deployments.Where(p => p.Value.Review != null).Select(pair => new Choice("review/" + pair.Key,
+            $"Suspended   {pair.Value.Provider}   {pair.Key}", () =>
+            {
+                var owner = pair.Value;
+                var current = deployments.SingleOrDefault(b => b.Row.Id == pair.Key)?.Row;
+                var manager = Management();
+                nav.Confirm("Release suspended ownership?",
+                    [owner.Review!, $"Deployment   {pair.Key}", $"Previously   {owner.Provider} · {owner.Route}",
+                     current == null ? "Not visible in current inventory." : $"Now   {current.Alias} · {current.Model}",
+                     "Keep the gateway untouched. You must adopt again to resume."],
+                    "Clear local management", () => Run("Verifying current state",
+                        ct => manager.Relinquish(pair.Key, owner, current, ct),
+                        message => { Reload(); nav.Message("Released", message); }, FailedWrite));
+            })).Concat(state.Pending.Select(pair => new Choice(pair.Key, $"{pair.Value.Action}   {pair.Value.Provider}   {pair.Value.Target}", () =>
         {
             var p = pair.Value;
             void Recover(bool clear)
@@ -194,5 +208,5 @@ internal sealed partial class Tui
                     new("clear", "Clear locally after manual review", () => nav.Confirm("Relinquish management?",
                         ["Verify the outcome in LiteLLM first. A surviving deployment will need fresh adoption."], "Clear and release", () => Recover(true)))
                 ], [p.Target, p.Alias ?? p.Provider, $"Started {p.Started:u}"]));
-        })), state.Pending.Count == 0 ? ["No pending actions."] : null));
+        }))), PendingCount == 0 ? ["No pending actions."] : null));
 }

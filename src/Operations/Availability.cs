@@ -30,7 +30,7 @@ internal sealed record CatalogRead(Manifest Manifest, string Scope, CatalogSnaps
         if (Catalog.ObservedIds.Contains(route))
         {
             bool eligible = Catalog.Exact(route) != null;
-            bool returned = owner.Presence?.Absences > 0 || owner.AutoBlocked;
+            bool returned = owner.Presence?.Absences > 0 || owner.AutoBlocked && owner.Status == "Disabled after confirmed absences";
             var observed = enabled && eligible && Inconclusive == null ? new Presence(Scope, 0, DateTimeOffset.UtcNow)
                 : owner.Presence is { } p ? p with { Absences = 0 } : null;
             string result = !eligible ? "Present but ineligible" : returned ? "Returned" : "Present";

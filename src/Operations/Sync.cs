@@ -27,6 +27,10 @@ internal sealed partial class Manager
             return [.. results];
         }
 
+        // A recent registry may confirm an unchanged name. Its absence must never prevent sync.
+        var registry = new BrowseCache(settings, api).Names();
+        var names = registry.Data == null || registry.Stale(settings) ? null : new Resolver(registry.Data);
+
         foreach (var group in selected.GroupBy(pair => pair.Value.Provider))
         {
             var providerId = group.Key;
@@ -53,13 +57,14 @@ internal sealed partial class Manager
                 token.ThrowIfCancellationRequested();
                 try
                 {
-                    var row = rows.SingleOrDefault(r => r.Id == id)
-                        ?? throw new ConfigurationError("Deployment missing or outside inventory visibility. Review ownership.");
+                    var row = rows.SingleOrDefault(r => r.Id == id);
+                    if (row == null)
+                        throw Suspend(id, "Deployment missing or outside inventory visibility. Review ownership.");
                     var binding = routes.Bind(row);
-                    if (binding.Ownership != Ownership.Managed) throw new ConfigurationError(binding.Reason);
+                    if (binding.Ownership != Ownership.Managed) throw Suspend(id, binding.Reason);
                     var owner = binding.Owner!;
                     if (binding.Lookup(read.Catalog) != owner.Route && read.Catalog.ObservedIds.Contains(row.Model))
-                        throw new ConfigurationError("Upstream identity is now ambiguous.");
+                        throw Suspend(id, "Upstream identity is now ambiguous.");
                     var result = await Reconcile(row, owner, read);
                     results.Add(result);
                 }
@@ -72,6 +77,13 @@ internal sealed partial class Manager
         state.LastSync = DateTimeOffset.UtcNow;
         if (!dryRun) state.Save(settings);
         return [.. results];
+
+        ConfigurationError Suspend(string id, string reason)
+        {
+            if (!state.Pending.ContainsKey(id))
+                state.Deployments[id] = state.Deployments[id] with { Review = reason, Presence = null };
+            return new ConfigurationError(reason);
+        }
 
         void Failure(string id, string providerId, Exception e)
         {
@@ -87,16 +99,32 @@ internal sealed partial class Manager
             var model = read.Catalog.Exact(original.Route);
             if (model != null) model = await api.Details(provider, model, token);
             var changes = Changes.Build(row, original.Name, model);
+            Offering? promotion = null;
+            if (names != null && model != null)
+            {
+                var candidate = names.Resolve(provider, model);
+                var known = state.Apply(candidate);
+                if (known.Suggested != null)
+                    changes = changes with { Notes = [.. changes.Notes, "Identity changed. Review in Settings. Public name preserved."] };
+                else if (original.Name.Provisional && !candidate.Name.Provisional &&
+                    (original.Name with { Provisional = false }) == candidate.Name)
+                    promotion = candidate;
+            }
             bool patch = changes.Delta.Length > 0;
             string action = availability.ShouldBlock ? (patch ? "update and disable" : "disable") : patch ? "update" : "unchanged";
             string status = action + " · " + availability.Message;
             var projection = new Outcome(row.Id, original.Provider, true, status, changes.Delta, changes.Notes,
-                availability.Owner.Presence?.Absences ?? 0);
+                availability.Owner.Presence?.Absences ?? 0, row.Alias);
             if (dryRun) return projection;
             if (approved != null && !approved.Any(a => a.Target == row.Id && JsonSerializer.Serialize(a) == JsonSerializer.Serialize(projection)))
                 throw new ConfigurationError(Changed);
 
             var owner = availability.Owner with { Status = status, LastVerified = DateTimeOffset.UtcNow };
+            if (promotion != null)
+            {
+                state.Decisions[promotion.Key] = new(promotion.Name, promotion.Name, State.Evidence(promotion));
+                owner = owner with { Name = promotion.Name };
+            }
             if (patch)
             {
                 var update = new Plan(new(ActionKind.Sync, row.Id), row, owner, row.Alias, changes, [], read.Scope);

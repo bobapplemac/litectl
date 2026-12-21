@@ -142,6 +142,47 @@ public class SyncTests : ManagerTests
     }
 
     [Fact]
+    public async Task RegistryAgreementPromotesButDisagreementRequiresApproval()
+    {
+        Gateway.Add("a");
+        var accepted = new ModelName(FakeGateway.Route, "DeepSeek V4.1 Flash 1017", true);
+        await Act(new(ActionKind.Adopt, "a", Name: accepted));
+        Gateway.Calls.Clear();
+        await Sync();
+        Assert.False(State.Load(Config).Deployments["a"].Name.Provisional);
+        Gateway.Instead = request => request.RequestUri!.Host == "models.dev"
+            ? FakeGateway.Json(JsonNode.Parse(FakeGateway.Fixture("registry").Replace(accepted.Title, "Changed by registry"))!) : null;
+        await new BrowseCache(Config, Api).RefreshNames(default);
+        var sync = await Sync();
+        Assert.Contains(sync.Notes!, n => n.Contains("Identity changed"));
+        Assert.Empty(Gateway.Writes);
+        var review = await Preview(new(ActionKind.Rename, "a"));
+        Assert.Equal("Changed by registry", review.Offer?.Suggested?.Title);
+        Assert.Equal(accepted.Title, review.Owner.Name.Title);
+        await Act(new(ActionKind.Rename, "a", Name: review.Offer!.Suggested));
+        Assert.Equal("Changed by registry", Gateway.Info("a")["display_name"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task ReappearingIdRemainsSuspendedUntilReviewed()
+    {
+        await Start();
+        await Sync();
+        Gateway.Rows.Remove("a");
+        Assert.False((await Sync()).Success);
+        var row = Gateway.Add("a");
+        Assert.False((await Sync()).Success);
+        Assert.Empty(Gateway.Writes);
+        var suspended = State.Load(Config).Deployments["a"];
+        Assert.NotNull(suspended.Review);
+        Assert.Null(suspended.Presence);
+        await Manager.Relinquish("a", suspended, row, default);
+        Assert.Empty(State.Load(Config).Deployments);
+        Assert.Empty(Gateway.Writes);
+        await Act(new(ActionKind.Adopt, "a"));
+    }
+
+    [Fact]
     public async Task BlockRequiresVerifiedReadBack()
     {
         await Start();

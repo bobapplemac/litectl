@@ -1,7 +1,7 @@
 namespace Litectl;
 
 internal sealed record Outcome(string Target, string Provider, bool Success, string Result,
-    FieldChange[]? Changes = null, string[]? Notes = null, int? Absences = null);
+    FieldChange[]? Changes = null, string[]? Notes = null, int? Absences = null, string? Alias = null);
 
 internal sealed record Intent(ActionKind Kind, string Target, string? Provider = null, ModelName? Name = null, string? NewId = null);
 

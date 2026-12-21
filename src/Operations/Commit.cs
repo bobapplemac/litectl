@@ -168,6 +168,21 @@ internal sealed partial class Manager
         state.Save(settings);
     }
 
+    public async Task<string> Relinquish(string id, Managed prior, Deployment? expected, CancellationToken token)
+    {
+        using var file = await Disk.Acquire(settings.Data, token);
+        settings.CheckCurrent();
+        var state = State.Load(settings);
+        if (prior.Review == null || prior != state.Deployments.GetValueOrDefault(id) || state.Pending.ContainsKey(id))
+            throw new ConfigurationError(Changed);
+        var row = (await api.Inventory(token)).SingleOrDefault(r => r.Id == id);
+        if (row == null ? expected != null : expected == null || !Changes.Same(row, expected)
+            || !Changes.Same(row, await api.Read(id, token))) throw new ConfigurationError(Changed);
+        state.Deployments.Remove(id);
+        state.Save(settings);
+        return "Management and absence history cleared locally. Review the current route before fresh adoption.";
+    }
+
     public async Task<string> Recover(string id, Pending expected, bool relinquish, CancellationToken token)
     {
         using var file = await Disk.Acquire(settings.Data, token);

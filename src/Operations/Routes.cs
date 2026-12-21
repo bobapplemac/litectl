@@ -35,6 +35,7 @@ internal sealed class Routes(ProviderFiles files, State state)
     {
         state.Deployments.TryGetValue(row.Id, out var owner);
         Binding External(string why, ProviderDefinition? provider = null) => new(row, provider, Ownership.External, why, owner);
+        if (owner?.Review != null) return External(owner.Review);
         if (!row.CanWrite) return External("Only global database deployments are supported.");
         if (owner != null && owner.Fingerprint != Fingerprint(row)) return External("Routing identity changed. Review ownership.");
         if (row.ApiBase != null && Base(row.ApiBase) == "invalid") return External("Unsupported API base.");
