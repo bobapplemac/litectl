@@ -10,7 +10,7 @@ internal static class Program
     public static readonly string Revision = typeof(Program).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion;
     public static Task<int> Main(string[] args) => Run(args, Console.Out, Console.Error);
 
-    public static async Task<int> Run(string[] args, TextWriter output, TextWriter error, HttpMessageHandler? handler = null,
+    internal static RootCommand Commands(TextWriter output, HttpMessageHandler? handler = null,
         Func<string, string?>? environment = null)
     {
         var root = new RootCommand("Browse models and manage selected LiteLLM deployments. Run with no arguments for the console.");
@@ -79,7 +79,13 @@ internal static class Program
             return await new Releases(client, Revision).Update(parse.GetValue(check), parse.GetValue(revision), output, token);
         });
         root.Subcommands.Add(update);
+        return root;
+    }
 
+    public static async Task<int> Run(string[] args, TextWriter output, TextWriter error, HttpMessageHandler? handler = null,
+        Func<string, string?>? environment = null)
+    {
+        var root = Commands(output, handler, environment);
         try
         {
             var result = root.Parse(args);

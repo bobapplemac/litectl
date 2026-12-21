@@ -73,8 +73,9 @@ public class ReferenceTests
     private static async Task<string> Help()
     {
         var doc = new StringBuilder("# Command line\n\nGenerated from the application help. Run `make docs` to refresh.\n");
-        string currentName = new System.CommandLine.RootCommand().Name;
-        foreach (string command in new[] { "", "sync", "status", "doctor", "update" })
+        var root = Program.Commands(TextWriter.Null);
+        string currentName = root.Name;
+        foreach (string command in root.Subcommands.Select(c => c.Name).Prepend(""))
         {
             using var output = new StringWriter();
             string[] args = command.Length == 0 ? ["--help"] : [command, "--help"];
