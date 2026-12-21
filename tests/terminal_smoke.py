@@ -1,0 +1,68 @@
+"""Keyboard and exit smoke test. Run with an unconfigured test build."""
+import fcntl
+import os
+import pty
+import select
+import signal
+import struct
+import subprocess
+import sys
+import termios
+import time
+from pathlib import Path
+
+binary = Path(sys.argv[1]).resolve()
+assert not (binary.parent / "settings.toml").exists(), "Supply a clean test build"
+env = dict(os.environ, TERM="xterm-256color", HTTPS_PROXY="http://127.0.0.1:1",
+           https_proxy="http://127.0.0.1:1", NO_PROXY="", no_proxy="")
+master, slave = pty.openpty()
+original = termios.tcgetattr(slave)
+capture = bytearray()
+
+
+def resize(rows, columns):
+    fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", rows, columns, 0, 0))
+
+
+def expect(marker, send=b""):
+    if send:
+        os.write(master, send)
+    start = len(capture)
+    deadline = time.monotonic() + 12
+    while marker not in capture[start:]:
+        if time.monotonic() >= deadline:
+            raise RuntimeError("Screen did not contain " + repr(marker))
+        if select.select([master], [], [], 0.2)[0]:
+            capture.extend(os.read(master, 65536))
+
+
+resize(24, 80)
+process = subprocess.Popen([binary], stdin=slave, stdout=slave, stderr=slave, env=env, cwd="/")
+try:
+    expect(b"Welcome to litectl")
+    expect(b"gateway URL", b"1")
+    expect(b"Dedicated management key", b"\r")
+    expect(b"*********", b"\x1b[200~private-test\x1b[201~")
+    expect(b"Welcome to litectl", b"\x1b")
+    expect(b"Search models", b"3")
+    expect(b"All models", b"1")
+    expect(b"Qwen 4_", b"Qwen 4")
+    expect(b"Qwen _", b"\x7f")
+    expect(b"All visible deployments", b"\t")
+    expect(b"Qwen _", b"\x1b[Z")
+    resize(17, 58)
+    process.send_signal(signal.SIGWINCH)
+    expect(b"Qwen _")
+    expect(b"Search  _", b"\x1b")
+    expect(b"Search models", b"\x1b")
+    os.write(master, b"q")
+    assert process.wait(timeout=10) == 0
+    assert termios.tcgetattr(slave) == original, "Terminal mode was not restored"
+    assert b"private-test" not in capture
+    print("Terminal navigation, masking, resize and mode restoration passed")
+finally:
+    if process.poll() is None:
+        process.kill()
+        process.wait()
+    os.close(master)
+    os.close(slave)

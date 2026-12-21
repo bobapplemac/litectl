@@ -1,0 +1,244 @@
+using System.Threading.Channels;
+using XenoAtom.Terminal;
+
+namespace Litectl.ConsoleUI;
+
+internal sealed partial class Tui
+{
+    private readonly HttpClient client;
+    private readonly CancellationTokenSource lifetime = new();
+    private readonly Channel<Action> events = Channel.CreateUnbounded<Action>();
+    private CancellationTokenSource background = new();
+    private CancellationTokenSource? operation;
+    private string? busy;
+    private readonly Navigation nav;
+    private Settings settings;
+    private ProviderFiles files = null!;
+    private State state = null!;
+    private string? stateError;
+    private ModelApi api = null!;
+    private BrowseCache cache = null!;
+    private readonly Dictionary<string, Snapshot<CatalogSnapshot>> catalogs = [];
+    private Snapshot<Registry> names = new(null);
+    private Offering[] offers = [];
+    private Binding[] deployments = [];
+    private CredentialList credentials = CredentialList.Empty;
+    private string? gatewayError;
+    private bool online;
+    private int loading;
+    private bool offline;
+
+    public Tui(Settings config, HttpClient http)
+    {
+        settings = config;
+        client = http;
+        nav = new(new(Models), new(Deployments), new(Providers), new(Preferences));
+    }
+
+    private string Status()
+    {
+        if (stateError != null) return stateError;
+        if (busy != null) return busy;
+        if (gatewayError != null) return gatewayError;
+        if (files.Errors.Count > 0) return files.Errors[0];
+        if (state.Pending.Count > 0) return $"{state.Pending.Count} pending · open Deployments to review";
+        if (loading > 0) return $"Refreshing {loading} source{(loading == 1 ? "" : "s")} · browsing available data";
+        var failed = catalogs.Where(p => p.Value.Error != null).Select(p => p.Key).ToArray();
+        if (failed.Length > 0) return "Check Providers · " + string.Join(", ", failed);
+        var source = offline ? "Offline" : online ? new Uri(settings.Gateway).Authority : "Catalog only";
+        return $"{source}   {offers.Length} offerings   {state.Deployments.Count} managed";
+    }
+
+    public async Task<int> Run(CancellationToken token)
+    {
+        using var session = Terminal.Open(options: new TerminalOptions { TreatControlCAsInput = true });
+        using var raw = Terminal.UseRawMode(TerminalRawModeKind.CBreak);
+        using var alternate = Terminal.UseAlternateScreen();
+        using var hidden = Terminal.HideCursor();
+        using var paste = Terminal.EnableBracketedPaste();
+        Terminal.StartInput(new TerminalInputOptions { TreatControlCAsInput = true });
+        using var cancellation = token.Register(() => events.Writer.TryWrite(() =>
+        {
+            if (operation != null) operation.Cancel();
+            else nav.Handle(new(TerminalKey.Unknown, "c", Control: true));
+        }));
+        try
+        {
+            Reload(start: true);
+            if (!settings.Configured) Welcome();
+            var input = Terminal.ReadEventAsync(lifetime.Token).AsTask();
+            var ready = events.Reader.WaitToReadAsync(lifetime.Token).AsTask();
+            string[]? previous = null;
+            while (!nav.Quit)
+            {
+                var size = Terminal.Size;
+                var frame = Frame.Render(nav, size.Columns, size.Rows, settings.Accent, Status(), busy);
+                Terminal.Write(Frame.Paint(frame, previous));
+                Terminal.Flush();
+                previous = frame;
+                await Task.WhenAny(input, ready);
+                try
+                {
+                    if (ready.IsCompleted)
+                    {
+                        while (events.Reader.TryRead(out var apply)) apply();
+                        ready = events.Reader.WaitToReadAsync(lifetime.Token).AsTask();
+                    }
+                    if (input.IsCompleted)
+                    {
+                        var e = await input;
+                        input = Terminal.ReadEventAsync(lifetime.Token).AsTask();
+                        if (e is TerminalResizeEvent) { previous = null; continue; }
+                        // The Unix backend follows printable key events with a duplicate text run.
+                        if (e is not (TerminalKeyEvent or TerminalPasteEvent or TerminalSignalEvent)) continue;
+                        var key = Key.From(e);
+                        if (operation == null) nav.Handle(key);
+                        else if (key.Interrupt || key.Code == TerminalKey.Escape)
+                        {
+                            busy = "Cancelling · checking pending work";
+                            operation.Cancel();
+                        }
+                    }
+                }
+                catch (Exception e) when (e is ConfigurationError or IOException or UnauthorizedAccessException or ApiError)
+                {
+                    nav.Message("Could not continue", Problems.Describe(e));
+                }
+            }
+            return 0;
+        }
+        finally
+        {
+            nav.CancelEdit();
+            lifetime.Cancel();
+            await Terminal.StopInputAsync();
+            operation?.Cancel();
+            background.Cancel();
+            Terminal.Write("\x1b[0m");
+            Terminal.Flush();
+            background.Dispose();
+            lifetime.Dispose();
+        }
+    }
+
+    private void Background<T>(Func<CancellationToken, Task<T>> work, Action<T> apply, Action<Exception> error)
+    {
+        loading++;
+        var token = background.Token;
+        _ = Task.Run(async () =>
+        {
+            Action finish;
+            try
+            {
+                var value = await work(token);
+                finish = () => apply(value);
+            }
+            catch (Exception e) { finish = () => error(e); }
+            events.Writer.TryWrite(() =>
+            {
+                if (token.IsCancellationRequested) return;
+                loading--;
+                finish();
+            });
+        });
+    }
+
+    private void Run<T>(string label, Func<CancellationToken, Task<T>> work, Action<T> apply, Action<Exception>? failure = null)
+    {
+        busy = label;
+        operation = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+        var token = operation.Token;
+        _ = Task.Run(async () =>
+        {
+            Action finish;
+            try
+            {
+                var value = await work(token);
+                finish = () => apply(value);
+            }
+            catch (Exception e)
+            {
+                finish = () =>
+                {
+                    if (failure != null) failure(e);
+                    else nav.Message("Could not complete", Problems.Describe(e));
+                };
+            }
+            events.Writer.TryWrite(() =>
+            {
+                operation.Dispose();
+                operation = null;
+                busy = null;
+                finish();
+            });
+        });
+    }
+
+    private void Reload(bool start = false, string? refresh = null)
+    {
+        background.Cancel();
+        background.Dispose();
+        background = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+        loading = 0;
+        stateError = null;
+        try { state = State.Load(settings); }
+        catch (Exception e) when (e is ConfigurationError or IOException or UnauthorizedAccessException)
+        {
+            state = State.Empty(settings);
+            stateError = Problems.Describe(e);
+        }
+        files = ProviderFiles.Load(settings.Providers);
+        api = new(client, settings, Environment.GetEnvironmentVariable);
+        cache = new(settings, api);
+        var source = cache;
+        names = source.Names();
+        catalogs.Clear();
+        foreach (var (id, manifest) in files.Providers.Where(p => p.Value.Definition.Enabled))
+            catalogs.Add(id, source.Catalog(manifest));
+        Rebuild();
+        if (start || offline)
+        {
+            online = false;
+            gatewayError = null;
+            deployments = [];
+            credentials = CredentialList.Empty;
+        }
+        if (offline) return;
+        if (names.Stale(settings) || refresh == "*")
+            Background(source.RefreshNames, result => { names = result; Rebuild(); }, e => names = names with { Error = Problems.Describe(e) });
+        foreach (var (id, snapshot) in catalogs)
+        {
+            if (!snapshot.Stale(settings) && refresh != id && refresh != "*") continue;
+            var definition = files.Providers[id];
+            Background(ct => source.Refresh(definition, ct),
+                result => { catalogs[id] = result; Rebuild(); },
+                e => catalogs[id] = snapshot with { Error = Problems.Describe(e) });
+        }
+        if (!settings.Configured) return;
+        var reader = api;
+        var known = files.Providers.Values.SelectMany(v => state.For(v.Definition).All()).Distinct().ToArray();
+        Background(ct => reader.Inventory(ct), rows =>
+        {
+            var routes = new Routes(files, state);
+            deployments = rows.Select(routes.Bind).OrderBy(x => x.Row.Alias, StringComparer.OrdinalIgnoreCase).ToArray();
+            gatewayError = null;
+            online = true;
+        }, e =>
+        {
+            gatewayError = Problems.Describe(e);
+            online = false;
+            deployments = [];
+            if (start) ConnectionFailed(gatewayError);
+        });
+        Background(ct => reader.Discover(known, ct), result => credentials = result,
+            e => gatewayError = Problems.Describe(e));
+    }
+
+    private void Rebuild()
+    {
+        var resolver = new Resolver(names.Data ?? Registry.Empty, catalogs.GetValueOrDefault("openrouter")?.Data);
+        offers = catalogs.Where(p => p.Value.Data != null)
+            .SelectMany(p => resolver.List(files.Providers[p.Key].Definition, p.Value.Data!))
+            .Select(state.Apply).OrderBy(x => x.Name.Title, StringComparer.OrdinalIgnoreCase).ToArray();
+    }
+}
