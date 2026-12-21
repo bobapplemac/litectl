@@ -57,6 +57,31 @@ public class DiscoveryTests : Temporary
     }
 
     [Fact]
+    public async Task MalformedCacheIsDisposableEvenWhenSourceIsDown()
+    {
+        using var gateway = new FakeGateway();
+        using var client = ModelApi.OpenClient(gateway);
+        var cache = new BrowseCache(Config, new ModelApi(client, Config, _ => null));
+        await cache.RefreshNames(default);
+        await cache.Refresh(Manifest, default);
+        foreach (var path in Directory.EnumerateFiles(Config.Cache, "*.json"))
+        {
+            var entry = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))!;
+            entry["value"]!["models"]!.AsArray().Add(null);
+            File.WriteAllText(path, entry.ToJsonString());
+        }
+        Assert.Null(cache.Names().Data);
+        Assert.NotNull(cache.Names().Error);
+        Assert.Null(cache.Catalog(Manifest).Data);
+        gateway.DenyCatalog = true;
+        Assert.Null((await cache.Refresh(Manifest, default)).Data);
+        gateway.DenyCatalog = false;
+        Assert.NotNull((await cache.Refresh(Manifest, default)).Data);
+        Assert.NotNull(cache.Catalog(Manifest).Data);
+        Assert.Empty(gateway.Writes);
+    }
+
+    [Fact]
     public async Task NeverForwardTheManagementSecret()
     {
         using var gateway = new FakeGateway();

@@ -21,18 +21,20 @@ internal sealed partial class Tui
         nav.Notice = "Offline · cached catalogs only";
     }
 
-    private void ConnectionFailed(string reason)
+    private void ConnectionFailed(string reason, bool returnToOffering = false)
     {
         if (nav.Input != null || busy != null) { nav.Notice = reason; return; }
         nav.Push(() => new("Connection failed",
             [
-                new("edit", "Correct connection", () => { nav.Back(); Setup(); }),
-                new("retry", "Retry saved connection", () => { nav.Back(); Reload(start: true); }),
+                new("edit", "Correct connection", () => { nav.Back(); Setup(returnToOffering); }),
+                .. settings.Configured ? new[] { new Choice("retry", "Retry saved connection", () => { nav.Back(); Reload(start: true); }) } : [],
                 new("offline", "Work offline", () => { nav.Back(); Offline(); })
             ], [reason, "Your saved settings have not changed."]));
     }
 
-    private void Setup()
+    private void Setup() => Setup(returnToOffering: false);
+
+    private void Setup(bool returnToOffering)
     {
         nav.Ask("LiteLLM gateway URL", settings.Gateway, url =>
         {
@@ -52,18 +54,19 @@ internal sealed partial class Tui
                 {
                     settings = next;
                     offline = false;
-                    ResetPages();
+                    if (!returnToOffering) ResetPages();
                     Reload(start: true);
                     nav.Push(() => new("Connected to LiteLLM",
                         [
+                            .. returnToOffering ? new[] { new Choice("return", "Return to selected offering", nav.Back) } : [],
                             new("review", "Review deployments for adoption", () => { nav.Back(); nav.Go(1); }),
                             new("cron", "Set up daily sync", Schedule),
-                            new("browse", "Browse models", nav.Back)
+                            new("browse", "Browse models", nav.Root)
                         ],
                         [$"{count} deployments visible · nothing adopted",
                          "Provider discovery and catalog refresh run in the background.",
                          "Cron is optional. You can set it up later in Settings."]));
-                }, e => ConnectionFailed(Problems.Describe(e)));
+                }, e => ConnectionFailed(Problems.Describe(e), returnToOffering));
             }, true, "Send only to " + proposed.Gateway,
                 "Use a dedicated key or ${VARIABLE}. Input is masked.",
                 "Enter tests read access and saves private settings on success.");

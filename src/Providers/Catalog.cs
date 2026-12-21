@@ -72,7 +72,7 @@ internal static class Catalog
 
         string[] alternate = provider.Matching?.AlternateIdPaths?.Select(p => Metadata.Read(row, p))
             .Where(v => v.ValueKind == JsonValueKind.String).Select(v => v.GetString()!)
-            .Where(s => !string.IsNullOrWhiteSpace(s)).Distinct(StringComparer.Ordinal).ToArray() ?? [];
+            .Where(s => s.Length <= 512 && Deployment.ValidIdentity(s)).Distinct(StringComparer.Ordinal).ToArray() ?? [];
         string[] aliases = [];
         JsonElement aliasValues = provider.Matching?.AliasIdsPath is { } aliasPath ? Metadata.Read(row, aliasPath) : default;
         if (Metadata.Present(aliasValues))
@@ -91,12 +91,7 @@ internal static class Catalog
         bool conditionalPricing = false;
         if (provider.Diagnostics is { } diagnostics)
         {
-            if (diagnostics.ExpiryPath is { } expiryPath)
-            {
-                JsonElement value = Metadata.Read(row, expiryPath);
-                if (value.ValueKind == JsonValueKind.String)
-                    expiry = value.GetString();
-            }
+            expiry = Text(diagnostics.ExpiryPath);
             if (diagnostics.ConditionalPricingPath is { } pricePath)
             {
                 JsonElement conditions = Metadata.Read(row, pricePath);

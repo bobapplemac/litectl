@@ -21,6 +21,24 @@ internal sealed class BrowseCache(Settings settings, ModelApi api)
     private sealed record Entry<T>(int Version, string Scope, DateTimeOffset Time, T Value);
     private string PathFor(string id) => Path.Combine(settings.Cache, id + ".json");
 
+    // JSON nullability does not cover collection elements. Never pass broken entries to the resolver.
+    private static bool Usable(object value) => value switch
+    {
+        Registry r => r.Models.Length > 0
+            && r.Models.All(m => m != null && ModelName.Valid(m.Id, m.Title)
+                && m.Repositories.All(Deployment.ValidIdentity))
+            && r.Routes.Values.All(Deployment.ValidIdentity),
+        CatalogSnapshot c => !c.HasCompleteEnvelope
+            && c.ObservedIds.All(Deployment.ValidIdentity)
+            && c.Models.All(m => m != null && c.ObservedIds.Contains(m.Id)
+                && m.AlternateIds.All(Deployment.ValidIdentity) && m.AliasIds.All(Deployment.ValidIdentity)
+                && m.Warnings.All(Deployment.ValidIdentity)
+                && m.Pricing.Keys.All(Metadata.BasePricing.Contains)
+                && m.ModelInfo.Keys.All(Metadata.Fields.ContainsKey)),
+        RepositoryInfo r => Litectl.Catalog.Repository(r.Id) == r.Id,
+        _ => false
+    };
+
     private Snapshot<T> Read<T>(string id, string scope) where T : class
     {
         try
@@ -31,6 +49,7 @@ internal sealed class BrowseCache(Settings settings, ModelApi api)
             var entry = JsonSerializer.Deserialize<Entry<T>>(File.ReadAllText(path), Disk.Json);
             if (entry == null || entry.Value == null || entry.Version != 1 || entry.Scope != scope
                 || entry.Time > DateTimeOffset.UtcNow) return new(null);
+            if (!Usable(entry.Value)) throw new JsonException();
             return new(entry.Value, entry.Time);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)

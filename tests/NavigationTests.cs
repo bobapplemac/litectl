@@ -54,6 +54,20 @@ public class NavigationTests
     }
 
     [Fact]
+    public void BackspaceRemovesOneWholeUnicodeCodePoint()
+    {
+        var nav = Build();
+        nav.Handle(Key.TextKey("/"));
+        nav.Handle(Key.TextKey("hi🐧"));
+        nav.Handle(new(TerminalKey.Backspace));
+        Assert.Equal("hi", nav.Page.Query);
+        nav.Ask("Secret", "", _ => Assert.Fail(), true);
+        nav.Handle(Key.TextKey("hi🐧"));
+        nav.Handle(new(TerminalKey.Backspace));
+        Assert.Equal("hi", nav.Input!.Value.ToString());
+    }
+
+    [Fact]
     public void MaskSecretsAndStripControlSequences()
     {
         var nav = Build();

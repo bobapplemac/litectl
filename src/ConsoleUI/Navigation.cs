@@ -146,8 +146,12 @@ internal sealed class Navigation(params Page[] roots)
             }
             else if (key.Code == TerminalKey.Backspace && editor.Value.Length != 0)
             {
-                editor.Value[^1] = '\0';
-                editor.Value.Length--;
+                int count = editor.Value.Length > 1 && char.IsSurrogatePair(editor.Value[^2], editor.Value[^1]) ? 2 : 1;
+                for (int i = 0; i < count; i++)
+                {
+                    editor.Value[^1] = '\0';
+                    editor.Value.Length--;
+                }
             }
             else if (key.Control && key.Text is "u" or "U" or "\u0015") editor.Clear();
             else if (Printable(key) && editor.Value.Length + key.Text.Length <= 4096) editor.Value.Append(key.Text);
@@ -167,7 +171,11 @@ internal sealed class Navigation(params Page[] roots)
         }
         if (page.Searching && key.Code == TerminalKey.Backspace)
         {
-            if (page.Query.Length > 0) page.Search(page.Query[..^1]);
+            if (page.Query.Length > 0)
+            {
+                int count = page.Query.Length > 1 && char.IsSurrogatePair(page.Query, page.Query.Length - 2) ? 2 : 1;
+                page.Search(page.Query[..^count]);
+            }
             return;
         }
         if (page.Searching && Printable(key))

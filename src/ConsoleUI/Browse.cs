@@ -70,9 +70,13 @@ internal sealed partial class Tui
         return value.ValueKind == JsonValueKind.Number && value.TryGetDecimal(out var number) ? number : null;
     }
 
+    private static decimal? PerMillion(Offering o, string field) =>
+        !o.Model.ConditionalPricing && Number(o, field) is decimal n && n <= decimal.MaxValue / 1_000_000
+            ? n * 1_000_000 : null;
+
     private bool Eligible(Offering o) => (!connectedOnly || state.Connected(o.Provider, credentials))
         && (minimumContext == null || Number(o, "max_input_tokens") >= minimumContext)
-        && (maximumPrice == null || !o.Model.ConditionalPricing && Number(o, "input_cost_per_token") * 1_000_000 <= maximumPrice)
+        && (maximumPrice == null || PerMillion(o, "input_cost_per_token") <= maximumPrice)
         && capabilities.All(c => Fact(o, c).ValueKind == JsonValueKind.True);
 
     private IEnumerable<Offering> Filtered(string? lab, string? provider, bool dynamic) => offers.Where(o =>
@@ -101,7 +105,7 @@ internal sealed partial class Tui
     }
 
     private static string Price(Offering o, string field = "input_cost_per_token") =>
-        !o.Model.ConditionalPricing && Number(o, field) is decimal n ? "$" + (n * 1_000_000).ToString("0.########", CultureInfo.InvariantCulture) : "?";
+        PerMillion(o, field) is decimal n ? "$" + n.ToString("0.########", CultureInfo.InvariantCulture) : "?";
 
     private void Compare(string group)
     {
@@ -156,7 +160,7 @@ internal sealed partial class Tui
         List<Choice> choices = [new("provider", "Provider and credentials", () => Provider(o.Provider.Id))];
         if (!offline)
         {
-            if (!settings.Configured) choices.Insert(0, new("setup", "Connect to LiteLLM", Setup));
+            if (!settings.Configured) choices.Insert(0, new("setup", "Connect to LiteLLM", () => Setup(returnToOffering: true)));
             else if (!state.Connected(o.Provider, credentials))
                 choices.Insert(0, new("connect", $"Connect {o.Provider.DisplayName}", () => ConnectionMenu(o.Provider)));
             else choices.Insert(0, new("add", "Preview registration", () => Preview(new(ActionKind.Add, o.Route, o.Provider.Id))));
