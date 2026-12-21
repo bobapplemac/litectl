@@ -1,0 +1,85 @@
+{
+  "models": {
+    "google/gemini-3.8-flash": {
+      "name": "Gemini 3.8 Flash"
+    },
+    "alibaba/qwen3.8-flash": {
+      "name": "Qwen3.8 Flash"
+    },
+    "alibaba/qwen4-max": {
+      "name": "Qwen4 Max"
+    },
+    "alibaba/qwen4-35b-a3b": {
+      "name": "Qwen4 35B-A3B",
+      "weights": [
+        {
+          "label": "Hugging Face",
+          "url": "https://huggingface.co/Qwen/Qwen4-35B-A3B"
+        }
+      ]
+    },
+    "deepseek/deepseek-v4.1-flash-1214": {
+      "name": "DeepSeek V4.1 Flash 1214",
+      "weights": [
+        {
+          "label": "Hugging Face",
+          "url": "https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214"
+        }
+      ]
+    },
+    "deepseek/deepseek-v4.1-flash-1017": {
+      "name": "DeepSeek V4.1 Flash 1017",
+      "weights": [
+        {
+          "label": "Hugging Face",
+          "url": "https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1017"
+        }
+      ]
+    },
+    "deepseek/deepseek-v4.1-flash": {
+      "name": "DeepSeek V4.1 Flash",
+      "weights": [
+        {
+          "label": "Hugging Face",
+          "url": "https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash"
+        }
+      ]
+    }
+  },
+  "providers": {
+    "openrouter": {
+      "models": {
+        "google/gemini-3.8-flash": {
+          "canonical_model_id": "google/gemini-3.8-flash"
+        },
+        "qwen/qwen4-35b-a3b:tee": {
+          "canonical_model_id": "alibaba/qwen4-35b-a3b"
+        },
+        "qwen/qwen3.8-flash": {
+          "canonical_model_id": "alibaba/qwen3.8-flash"
+        },
+        "qwen/qwen4-max": {
+          "canonical_model_id": "alibaba/qwen4-max"
+        },
+        "qwen/qwen4-35b-a3b": {
+          "canonical_model_id": "alibaba/qwen4-35b-a3b"
+        },
+        "deepseek/deepseek-v4.1-flash-1214": {
+          "canonical_model_id": "deepseek/deepseek-v4.1-flash-1214"
+        },
+        "deepseek/deepseek-v4.1-flash-1017": {
+          "canonical_model_id": "deepseek/deepseek-v4.1-flash-1017"
+        },
+        "deepseek/deepseek-v4.1-flash": {
+          "canonical_model_id": "deepseek/deepseek-v4.1-flash"
+        },
+        "deepseek/deepseek-v4.1-flash-1214:tee": {
+          "canonical_model_id": "deepseek/deepseek-v4.1-flash-1214"
+        },
+        "deepseek/deepseek-v4.1-flash-1017:tee": {
+          "canonical_model_id": "deepseek/deepseek-v4.1-flash-1017"
+        }
+      }
+    }
+  }
+}

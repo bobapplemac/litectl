@@ -1,6 +1,6 @@
 # Working on litectl
 
-Read [SPEC.md](SPEC.md) in full before making changes. It defines the first release, implementation order and acceptance criteria. It takes precedence over behavior in the predecessor. This repository starts with design documents only. Keep design tasks documentation-only. Do not publish a release, edit cron, change an installation or touch the predecessor as a side effect of development.
+Read [SPEC.md](SPEC.md) in full before making changes. It defines the first release, implementation order and acceptance criteria. It takes precedence over behavior in the predecessor. Keep design tasks documentation-only. Do not publish a release, edit cron, change an installation or touch the predecessor as a side effect of development.
 
 ## Start with evidence
 

@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="src/Litectl.csproj" />
+  <Project Path="tests/Litectl.Tests.csproj" />
+</Solution>

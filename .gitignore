@@ -1,0 +1,16 @@
+bin/
+obj/
+TestResults/
+artifacts/
+settings.toml
+!examples/settings.toml
+/data/
+/cache/
+/providers/
+/logs/
+*.key
+*.pem
+*.user
+.env
+.vs/
+.idea/

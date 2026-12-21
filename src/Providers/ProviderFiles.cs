@@ -1,0 +1,69 @@
+namespace Litectl;
+
+internal sealed record ProviderFiles(IReadOnlyDictionary<string, Manifest> Providers, IReadOnlyList<string> Errors, bool Unidentified)
+{
+    private const string ResourcePrefix = "Litectl.Providers.Definitions.";
+
+    public static SortedDictionary<string, Manifest> BuiltIns()
+    {
+        var assembly = typeof(ProviderFiles).Assembly;
+        var providers = new SortedDictionary<string, Manifest>(StringComparer.Ordinal);
+        foreach (string resource in assembly.GetManifestResourceNames().Where(n => n.StartsWith(ResourcePrefix, StringComparison.Ordinal)).Order())
+        {
+            using var stream = assembly.GetManifestResourceStream(resource)!;
+            using var reader = new StreamReader(stream);
+            Manifest manifest = ProviderManifest.Parse(reader.ReadToEnd());
+            providers.Add(manifest.Definition.Id, manifest);
+        }
+        return providers;
+    }
+
+    public static ProviderFiles Load(string directory)
+    {
+        var providers = BuiltIns();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var errors = new List<string>();
+        bool unidentified = false;
+        string[] files;
+        try
+        {
+            files = Directory.EnumerateFiles(directory)
+                .Where(p => Path.GetExtension(p).ToLowerInvariant() is ".json" or ".jsonc").Order(StringComparer.Ordinal).ToArray();
+        }
+        catch (DirectoryNotFoundException)
+        {
+            files = [];
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            return new(new SortedDictionary<string, Manifest>(), ["Cannot read the external provider directory."], true);
+        }
+
+        foreach (string file in files)
+        {
+            string? id = null;
+            try
+            {
+                string input = File.ReadAllText(file);
+                id = ProviderManifest.RecoverId(input);
+                if (id is not null)
+                {
+                    providers.Remove(id);
+                    if (!seen.Add(id))
+                        throw new ConfigurationError("Duplicate external provider ID.");
+                }
+                Manifest manifest = ProviderManifest.Parse(input);
+                providers.Add(manifest.Definition.Id, manifest);
+            }
+            catch (Exception error) when (error is ConfigurationError or IOException or UnauthorizedAccessException)
+            {
+                unidentified |= id is null;
+                errors.Add(id is null ? "An external provider definition could not be read or identified."
+                    : $"{id}: {(error is ConfigurationError ? error.Message : "Could not read provider definition.")}");
+            }
+        }
+        if (unidentified)
+            providers.Clear();
+        return new(new System.Collections.ObjectModel.ReadOnlyDictionary<string, Manifest>(providers), errors.AsReadOnly(), unidentified);
+    }
+}

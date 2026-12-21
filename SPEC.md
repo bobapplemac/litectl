@@ -1,6 +1,6 @@
 # litectl — product and engineering specification
 
-**Design only.** This document describes the intended first release. There is no installable application yet. All commands, paths and examples below are targets for implementation.
+**Beta specification.** This document defines the first stable release. See [the compatibility report](docs/COMPATIBILITY.md) for verified behavior and limitations.
 
 ## 1. Purpose and scope
 

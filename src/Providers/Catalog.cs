@@ -1,0 +1,153 @@
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+namespace Litectl;
+
+internal sealed record CatalogModel(string Id, string[] AlternateIds, string[] AliasIds,
+    string? Title, string? Developer, string? Weights, string? BaseModel, string? Expiry, string? Retirement,
+    string? Replacement, bool ConditionalPricing, IReadOnlyDictionary<string, object> ModelInfo,
+    IReadOnlyDictionary<string, object> Pricing, IReadOnlyList<string> Warnings);
+
+internal sealed record CatalogSnapshot(IReadOnlyList<CatalogModel> Models, HashSet<string> ObservedIds, bool HasCompleteEnvelope = false)
+{
+    public CatalogModel? Exact(string id) => Models.FirstOrDefault(x => x.Id == id);
+
+    public CatalogModel? PublishedAlias(string id)
+    {
+        if (ObservedIds.Contains(id)) return Exact(id);
+        var found = Models.Where(x => x.AliasIds.Contains(id, StringComparer.Ordinal)).Take(2).ToArray();
+        if (found.Length > 1) throw new ConfigurationError("Ambiguous upstream alias.");
+        return found.SingleOrDefault();
+    }
+}
+
+internal static class Catalog
+{
+    public static CatalogSnapshot Normalize(ProviderDefinition provider, JsonElement root)
+    {
+        JsonElement array = Metadata.Read(root, provider.Catalog.ModelsPath);
+        ProviderManifest.Require(array.ValueKind == JsonValueKind.Array, "Catalog model selector did not return an array.");
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        var models = new List<CatalogModel>();
+        foreach (JsonElement row in array.EnumerateArray())
+        {
+            var idValue = Metadata.Read(row, provider.Catalog.ModelIdPath);
+            string? id = idValue.ValueKind == JsonValueKind.String ? idValue.GetString() : null;
+            if (string.IsNullOrWhiteSpace(id) || id.Length > 512 || id.Any(char.IsControl) || !ids.Add(id))
+                throw new ConfigurationError("Catalog has a missing, invalid or duplicate upstream ID.");
+            if (provider.Catalog.Eligibility is { } eligibility)
+            {
+                try
+                {
+                    if (!Metadata.Strings(Metadata.Read(row, eligibility.Path)).Contains(eligibility.Contains, StringComparer.Ordinal))
+                        continue;
+                }
+                catch (FormatException)
+                {
+                    throw new ConfigurationError("Catalog has a missing or invalid eligibility array.");
+                }
+            }
+            models.Add(NormalizeModel(provider, row, id));
+        }
+        return new(models.AsReadOnly(), ids);
+    }
+
+    private static CatalogModel NormalizeModel(ProviderDefinition provider, JsonElement row, string id)
+    {
+        var fields = new Dictionary<string, object>(StringComparer.Ordinal);
+        var pricing = new Dictionary<string, object>(StringComparer.Ordinal);
+        var warnings = new List<string>();
+        foreach (var (field, rule) in provider.Metadata)
+        {
+            try
+            {
+                if (Metadata.Evaluate(field, rule, row) is { } value)
+                    (Metadata.BasePricing.Contains(field) ? pricing : fields)[field] = value;
+            }
+            catch (Exception error) when (error is FormatException or OverflowException)
+            {
+                warnings.Add($"Invalid source value for {field}.");
+            }
+        }
+
+        string[] alternate = provider.Matching?.AlternateIdPaths?.Select(p => Metadata.Read(row, p))
+            .Where(v => v.ValueKind == JsonValueKind.String).Select(v => v.GetString()!)
+            .Where(s => !string.IsNullOrWhiteSpace(s)).Distinct(StringComparer.Ordinal).ToArray() ?? [];
+        string[] aliases = [];
+        JsonElement aliasValues = provider.Matching?.AliasIdsPath is { } aliasPath ? Metadata.Read(row, aliasPath) : default;
+        if (Metadata.Present(aliasValues))
+        {
+            try
+            {
+                aliases = Metadata.Strings(aliasValues).Where(Deployment.ValidIdentity)
+                    .Distinct(StringComparer.Ordinal).ToArray();
+            }
+            catch (FormatException)
+            {
+                throw new ConfigurationError("Catalog has an invalid model alias array.");
+            }
+        }
+        string? expiry = null;
+        bool conditionalPricing = false;
+        if (provider.Diagnostics is { } diagnostics)
+        {
+            if (diagnostics.ExpiryPath is { } expiryPath)
+            {
+                JsonElement value = Metadata.Read(row, expiryPath);
+                if (value.ValueKind == JsonValueKind.String)
+                    expiry = value.GetString();
+            }
+            if (diagnostics.ConditionalPricingPath is { } pricePath)
+            {
+                JsonElement conditions = Metadata.Read(row, pricePath);
+                conditionalPricing = Metadata.Present(conditions)
+                    && !(conditions.ValueKind == JsonValueKind.Array && conditions.GetArrayLength() == 0);
+                if (conditionalPricing)
+                    warnings.Add("Catalog supplies pricing that is outside the mapped default rates.");
+            }
+        }
+        string? Text(string? path)
+        {
+            if (path == null) return null;
+            var node = Metadata.Read(row, path);
+            var text = node.ValueKind == JsonValueKind.String ? node.GetString() : null;
+            return text is { Length: > 0 and <= 512 } && !text.Any(char.IsControl) ? text : null;
+        }
+        var identity = provider.Identity;
+        return new(id, alternate, aliases, Text(identity?.TitlePath), Text(identity?.DeveloperPath),
+            Repository(Text(identity?.WeightsPath)), Repository(Text(identity?.BasePath)), expiry,
+            Text(provider.Diagnostics?.RetirementPath), Text(provider.Diagnostics?.ReplacementPath),
+            conditionalPricing, fields, pricing, warnings);
+    }
+
+    public static string? Repository(string? value)
+    {
+        if (value is null) return null;
+        var repo = value.StartsWith("https://huggingface.co/", StringComparison.Ordinal)
+            ? value["https://huggingface.co/".Length..].TrimEnd('/') : value;
+        return Regex.IsMatch(repo, @"^[a-zA-Z0-9][a-zA-Z0-9_.-]*/[a-zA-Z0-9][a-zA-Z0-9_.-]*\z") ? repo : null;
+    }
+
+    public static CatalogModel WithDetails(ProviderDefinition provider, CatalogModel model, JsonElement detail)
+    {
+        var supplementary = NormalizeModel(provider, detail, model.Id);
+        return model with
+        {
+            ModelInfo = Merge(model.ModelInfo, supplementary.ModelInfo),
+            Pricing = Merge(model.Pricing, supplementary.Pricing),
+            Expiry = supplementary.Expiry ?? model.Expiry,
+            ConditionalPricing = model.ConditionalPricing || supplementary.ConditionalPricing,
+            Warnings = model.Warnings.Concat(supplementary.Warnings).Distinct().ToArray()
+        };
+    }
+
+    private static IReadOnlyDictionary<string, object> Merge(IReadOnlyDictionary<string, object> original,
+        IReadOnlyDictionary<string, object> supplementary)
+    {
+        var values = new Dictionary<string, object>(original, StringComparer.Ordinal);
+        foreach (var (field, value) in supplementary)
+            values[field] = value;
+        return values.AsReadOnly();
+    }
+
+}

@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 1,
+  "id": "example",
+  "displayName": "Example",
+  "enabled": true,
+  "catalog": {
+    "url": "https://api.example.org/v1/models",
+    "method": "GET",
+    "authentication": {
+      "type": "bearer",
+      "source": "environment",
+      "value": "${EXAMPLE_CATALOG_KEY}"
+    },
+    "modelsPath": "$.data",
+    "modelIdPath": "$.id"
+  },
+  "litellm": {
+    "adapter": "custom_openai",
+    "apiBase": "https://api.example.org/v1",
+    "modelTemplate": "{modelId}"
+  },
+  "sync": {
+    "enabled": true
+  },
+  "identity": {
+    "titlePath": "$.name",
+    "developerPath": "$.developer"
+  },
+  "metadata": {
+    "mode": {
+      "constant": "chat"
+    },
+    "max_input_tokens": {
+      "coalesce": [
+        "$.context_length",
+        "$.limits[0].input"
+      ]
+    },
+    "supports_vision": {
+      "path": "$.input_modalities",
+      "contains": "image",
+      "exhaustive": true
+    },
+    "input_cost_per_token": {
+      "path": "$.prices.input_per_million",
+      "divide": 1000000
+    }
+  }
+}
