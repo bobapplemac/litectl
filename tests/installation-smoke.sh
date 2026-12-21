@@ -10,8 +10,12 @@ expect_failure() {
     if "$@"; then printf 'Unexpected success %s\n' "$1"; exit 1; fi
 }
 echo "Test on $(uname -m)"
-install_test r9
 root=/opt/litectl
+expect_failure install_test r11
+[[ ! -e $root && ! -L /usr/local/bin/litectl ]]
+expect_failure install_test r12
+[[ ! -e $root && ! -L /usr/local/bin/litectl ]]
+install_test r9
 [[ $(version) == r9 ]]
 [[ $(stat -c "%a:%u" "$root/litectl") == 755:0 ]]
 [[ $(stat -Lc "%a:%U" "$root/settings.toml") == 600:review ]]
@@ -30,10 +34,13 @@ expect_failure install_test r10 r11
 install_test r10
 [[ $(version) == r10 && $(as_user "$root/litectl.previous" --version) == r9 ]]
 expect_failure install_test r9
+expect_failure bash /bundle/install.sh --user review --from /bundle/r9 --revision r9 --confirmed-from r10 </dev/null
 [[ $(version) == r10 ]]
 install_test r10
 [[ $(version) == r10 ]]
 expect_failure install_test r11
+[[ $(version) == r10 ]]
+expect_failure install_test r12
 [[ $(version) == r10 ]]
 [[ $(sha256sum "$root/settings.toml" "$root/data/fixture") == "$before" ]]
 as_user /usr/local/bin/litectl sync --dry-run

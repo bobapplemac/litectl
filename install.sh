@@ -45,7 +45,8 @@ place_bundle() {
     [[ ! -e $link && ! -L $link || -L $link && $(readlink "$link") == "$root/litectl" ]] ||
         die "Unrelated /usr/local/bin/litectl"
     if [[ ! -e $root ]]; then
-        install -d -m 0755 -o root -g root "$root"
+        if [[ ! -d /opt ]]; then install -d -m 0755 -o root -g root /opt; fi
+        mkdir -m 0755 "$root" || die "Another installation is starting"
         fresh=1
     fi
     [[ -d $root && $(stat -c '%u:%a' "$root") == 0:755 ]] || die "Expected a protected installation directory"
@@ -77,11 +78,15 @@ place_bundle() {
                 mv -Tf "$root/litectl.previous" "$root/litectl"
                 printf '%s %s\n' "$uid" "$old" > "$root/.litectl"
             else
-                if (( linked )); then unlink "$link"; fi
                 unlink "$root/litectl"
             fi
         fi
+        if (( linked )) && [[ -L $link && $(readlink "$link") == "$root/litectl" ]]; then unlink "$link"; fi
         rm -rf -- "$stage"
+        if (( fresh )) && [[ ! -e $root/data && ! -e $root/.litectl ]]; then
+            unlink "$root/.install.lock"
+            rmdir "$root" || true
+        fi
     }
     trap rollback_install EXIT
     for name in SHA256SUMS SHA256SUMS.sig "$asset"; do
@@ -90,22 +95,25 @@ place_bundle() {
     done
     verify_bundle "$stage" "$asset" "$rev"
     chmod 0755 "$stage/$asset"
-    if (( fresh )); then
-        for name in data providers cache logs; do install -d -m 0700 "$root/$name"; done
-        install -m 0600 -o "$uid" -g "$gid" /dev/null "$root/data/settings.toml"
-        ln -s data/settings.toml "$root/settings.toml"
-        for name in data providers cache logs; do chown "$uid:$gid" "$root/$name"; done
-    else
+    chmod 0711 "$stage"
+    [[ $(runuser -u "$account" -- "$stage/$asset" --version) == "$rev" ]] || die "Staged revision check failed"
+    if (( ! fresh )); then
         ln "$root/litectl" "$stage/previous"
         mv -Tf "$stage/previous" "$root/litectl.previous"
     fi
     if [[ ! -d /usr/local/bin ]]; then install -d -m 0755 /usr/local/bin; fi
-    if [[ ! -L $link ]]; then ln -s "$root/litectl" "$link"; linked=1; fi
     printf '%s %s\n' "$uid" "$rev" > "$stage/marker"
     chmod 0644 "$stage/marker"
     mv -Tf "$stage/$asset" "$root/litectl"
     swapped=1
     [[ $(runuser -u "$account" -- "$root/litectl" --version) == "$rev" ]] || die "Installed revision check failed. Rolling back."
+    if (( fresh )); then
+        for name in data providers cache logs; do install -d -m 0700 "$root/$name"; done
+        install -m 0600 -o "$uid" -g "$gid" /dev/null "$root/data/settings.toml"
+        ln -s data/settings.toml "$root/settings.toml"
+        for name in data providers cache logs; do chown "$uid:$gid" "$root/$name"; done
+    fi
+    if [[ ! -L $link ]]; then ln -s "$root/litectl" "$link"; linked=1; fi
     mv -Tf "$stage/marker" "$root/.litectl"
     swapped=0
     trap - EXIT
@@ -153,6 +161,7 @@ main() {
             *) die "Usage: bash install.sh [--user USER] [--revision rN] [--from DIRECTORY]" ;;
         esac
     done
+    [[ -z $downgrade || ( -t 0 && -t 1 ) ]] || die "Downgrading requires an interactive terminal"
     [[ $(uname -s) == Linux ]] || die "Linux is required"
     case $(uname -m) in
         x86_64) asset=litectl-linux-x64 ;;
