@@ -1,26 +1,10 @@
 #!/usr/bin/env bash
-# litectl bootstrap. Review the code and signing pin before running it.
+# litectl bootstrap. Review the code before running it.
 set -euo pipefail
 umask 077
 export LC_ALL=C
 PATH=/usr/sbin:/usr/bin:/sbin:/bin
 export PATH
-
-public_key() {
-    cat <<'LITECTL_PUBLIC_KEY'
------BEGIN PUBLIC KEY-----
-MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAqqdkLcIuRTnHn/FyZliH
-9apkJxPeKuW2NQvC/6LlwcNW2BSrzBQFZ5u+CDemSpdI/L/42X5A7XN2tnsBONhh
-FORyql9UyXXtWGuP7wZCqIKVBfQ+yvcvnJUsRgHk6t7p7AbcDII+g2eXmDXhgg4Y
-X4fstToft8w72pCgN5FiE2prqdy0kEK2/NCQ6Dl6BLn2EUgIOMb0hspe14bBvG1P
-SnZevcOVIc3EdFVoNVZUpQXtxQ5zsUpHHz5b+QyT+CtuDgaZ22Bq+nhr+cZnPaWx
-3/MZCpZ6gXW4mKBVvHVVHakFHFsYUDhnnKD2b10Mho1Iyt7Dn366rdPx/KlyMz9d
-89ZgqGw9Y9kZ6Xc1+1k8lkTEMAaRmU4g7bBOvO8yyuTdmmhUGwSdDLm5PAOEE87r
-ROSPccEzC5v/0sjFdd9a6wTq/QFHUfPeJKw6Hhbp6ivJrb2RI8gLtIN0j/V7j65R
-U8Hp+QeBs0ygILgevuYB5+LiTPVMOu8WmlkPRuZjAm4HAgMBAAE=
------END PUBLIC KEY-----
-LITECTL_PUBLIC_KEY
-}
 
 die() { printf 'litectl: %s\n' "$*" >&2; exit 1; }
 
@@ -28,9 +12,6 @@ verify_bundle() {
     local folder=$1 asset=$2 revision=$3
     [[ $asset == litectl-linux-x64 || $asset == litectl-linux-arm64 ]] || die "Unsupported architecture"
     [[ $revision =~ ^r[1-9][0-9]{0,17}$ ]] || die "Invalid revision"
-    public_key | grep -q '^-----BEGIN PUBLIC KEY-----$' || die "Release key not provisioned. Use the development build instructions."
-    openssl dgst -sha256 -verify <(public_key) -signature "$folder/SHA256SUMS.sig" "$folder/SHA256SUMS" >/dev/null ||
-        die "Invalid release signature"
     local -a sums
     mapfile -t sums < "$folder/SHA256SUMS"
     [[ ${#sums[@]} == 3 && ${sums[0]} == "# bobapplemac/litectl $revision" &&
@@ -99,7 +80,7 @@ place_bundle() {
         fi
     }
     trap rollback_install EXIT
-    for name in SHA256SUMS SHA256SUMS.sig "$asset"; do
+    for name in SHA256SUMS "$asset"; do
         [[ -f $from/$name && ! -L $from/$name ]] || die "Missing release asset"
         install -m 0600 "$from/$name" "$stage/$name"
     done
@@ -180,7 +161,7 @@ main() {
     esac
     [[ -z $revision || $revision =~ ^r[1-9][0-9]{0,17}$ ]] || die "Expected a revision like r1"
     [[ $(id -u -- "$account") != 0 ]] || die "Run as the intended non-root user or pass --user USER"
-    for tool in openssl sha256sum flock runuser; do command -v "$tool" >/dev/null || die "Missing $tool"; done
+    for tool in sha256sum flock runuser; do command -v "$tool" >/dev/null || die "Missing $tool"; done
     if [[ -z $bundle ]]; then
         for tool in python3 curl; do command -v "$tool" >/dev/null || die "Missing $tool"; done
         bundle=$(mktemp -d)
@@ -190,7 +171,6 @@ main() {
         revision=$(choose_release "$revision" "$bundle")
         local base="https://github.com/bobapplemac/litectl/releases/download/$revision"
         download "$base/SHA256SUMS" "$bundle/SHA256SUMS" 4096
-        download "$base/SHA256SUMS.sig" "$bundle/SHA256SUMS.sig" 4096
         download "$base/$asset" "$bundle/$asset" 268435456
     else
         bundle=$(realpath -- "$bundle")
@@ -201,7 +181,7 @@ main() {
     else
         command -v sudo >/dev/null || die "sudo is needed for the protected installation step"
         local code
-        code=$(declare -f public_key die verify_bundle place_bundle)
+        code=$(declare -f die verify_bundle place_bundle)
         sudo -- /usr/bin/env -i PATH="$PATH" LC_ALL=C /bin/bash --noprofile --norc -c "$code"$'\n''place_bundle "$@"' \
             litectl "$bundle" "$asset" "$revision" "$account" "$downgrade"
     fi

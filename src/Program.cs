@@ -68,7 +68,7 @@ internal static class Program
         Command("status", "Read local state and cache freshness without contacting the gateway.");
         Command("doctor", "Run read-only configuration, installation and LiteLLM checks.");
 
-        var update = new Command("update", "Install a signed GitHub release for this architecture.");
+        var update = new Command("update", "Install a GitHub release for this architecture.");
         var check = new Option<bool>("--check") { Description = "Report the highest stable revision without installing." };
         var revision = new Option<string?>("--revision") { Description = "Select an existing published revision, such as r42." };
         update.Options.Add(check);

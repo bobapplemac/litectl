@@ -26,15 +26,6 @@ internal sealed class Releases(HttpClient http, string current)
         return reader.ReadToEnd();
     }
 
-    public static string Pin(string script)
-    {
-        const string begin = "-----BEGIN PUBLIC KEY-----", end = "-----END PUBLIC KEY-----";
-        var start = script.IndexOf(begin, StringComparison.Ordinal);
-        var finish = script.IndexOf(end, StringComparison.Ordinal);
-        if (start < 0 || finish <= start) throw new ConfigurationError("The release signing pin has not been provisioned in this build.");
-        return script[start..(finish + end.Length)];
-    }
-
     public async Task<string?> Find(string? requested, CancellationToken token)
     {
         if (requested != null && Number(requested) == 0) throw new ConfigurationError("Expected a revision like r1.");
@@ -70,17 +61,13 @@ internal sealed class Releases(HttpClient http, string current)
         _ => throw new ConfigurationError("Updates support Linux x64 and ARM64.")
     };
 
-    public static string VerifyManifest(byte[] manifest, byte[] signature, string pin, string tag, string asset)
+    public static string VerifyManifest(byte[] manifest, string tag, string asset)
     {
-        using var signing = RSA.Create();
-        signing.ImportFromPem(pin);
-        if (!signing.VerifyData(manifest, signature, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1))
-            throw new ConfigurationError("Invalid release signature.");
         var lines = Encoding.ASCII.GetString(manifest).Split('\n');
         if (Number(tag) == 0 || lines.Length != 4 || lines[3] != "" || lines[0] != "# " + Repository + " " + tag
             || !Regex.IsMatch(lines[1], @"^[a-f0-9]{64}  litectl-linux-x64\z")
             || !Regex.IsMatch(lines[2], @"^[a-f0-9]{64}  litectl-linux-arm64\z"))
-            throw new ConfigurationError("Signed manifest has an invalid revision or asset list.");
+            throw new ConfigurationError("Release manifest has an invalid revision or asset list.");
         return asset switch
         {
             "litectl-linux-x64" => lines[1][..64],
@@ -126,7 +113,7 @@ internal sealed class Releases(HttpClient http, string current)
         catch (HttpRequestException) { throw new ApiError("GitHub request"); }
     }
 
-    public async Task Stage(string tag, string folder, string pin, CancellationToken token)
+    public async Task Stage(string tag, string folder, CancellationToken token)
     {
         if (Number(tag) == 0) throw new ConfigurationError("Invalid revision.");
         string asset = ArchitectureName();
@@ -139,8 +126,7 @@ internal sealed class Releases(HttpClient http, string current)
             return path;
         }
         var manifest = await Get("SHA256SUMS", 4096);
-        var signature = await Get("SHA256SUMS.sig", 4096);
-        var digest = VerifyManifest(File.ReadAllBytes(manifest), File.ReadAllBytes(signature), pin, tag, asset);
+        var digest = VerifyManifest(File.ReadAllBytes(manifest), tag, asset);
         var binary = await Get(asset, BinaryLimit);
         await using (var file = File.OpenRead(binary))
             if (Convert.ToHexStringLower(await SHA256.HashDataAsync(file, token)) != digest)
@@ -190,11 +176,10 @@ internal sealed class Releases(HttpClient http, string current)
         }
 
         var script = Installer();
-        var pin = Pin(script);
         var temp = Directory.CreateTempSubdirectory("litectl-");
         try
         {
-            await Stage(latest, temp.FullName, pin, token);
+            await Stage(latest, temp.FullName, token);
             token.ThrowIfCancellationRequested();
             var info = new ProcessStartInfo("/bin/bash")
             {

@@ -20,7 +20,7 @@ Commands:
   sync    Refresh supported deployments except those excluded from sync.
   status  Read local state and cache freshness without contacting the gateway.
   doctor  Run read-only configuration, installation and LiteLLM checks.
-  update  Install a signed GitHub release for this architecture.
+  update  Install a GitHub release for this architecture.
 ```
 
 ## litectl sync
@@ -73,7 +73,7 @@ Options:
 
 ```text
 Description:
-  Install a signed GitHub release for this architecture.
+  Install a GitHub release for this architecture.
 
 Usage:
   litectl update [options]

@@ -15,9 +15,9 @@ Choose **Browse public catalogs** to explore without a key, or **Connect to Lite
 
 To install the latest stable release later, run `litectl update`. Use `litectl update --check` to check without installing.
 
-The installer verifies signed release checksums and installs under `/opt/litectl` with a link in `/usr/local/bin`. Piping to Bash trusts the current script on GitHub’s `main` branch. [Inspect the script first](docs/DEVELOPMENT.md#bootstrap-after-publication) or [review the release assets](https://github.com/bobapplemac/litectl/releases/latest).
+The installer verifies release checksums and installs under `/opt/litectl` with a link in `/usr/local/bin`. Piping to Bash trusts the current script on GitHub’s `main` branch. [Inspect the script first](docs/DEVELOPMENT.md#bootstrap-after-publication) or [review the release assets](https://github.com/bobapplemac/litectl/releases/latest).
 
-You’ll need Bash, curl, Python 3, OpenSSL, coreutils, util-linux, sudo and [native runtime libraries](docs/DEVELOPMENT.md#standalone-development-builds). The .NET SDK is only needed to [build from source](docs/DEVELOPMENT.md).
+You’ll need Bash, curl, Python 3, coreutils, util-linux, sudo and [native runtime libraries](docs/DEVELOPMENT.md#standalone-development-builds). The .NET SDK is only needed to [build from source](docs/DEVELOPMENT.md).
 
 ## What it manages
 

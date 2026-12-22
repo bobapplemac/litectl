@@ -57,7 +57,7 @@ internal sealed partial class Tui
             if (update?.Latest is { } latest && Releases.Number(latest) > Releases.Number(Program.Revision))
             {
                 choices.Insert(0, new("install", "Install " + latest, () => nav.Confirm($"Update to {latest}?",
-                    ["Close the console, verify the signed release and replace the executable.",
+                    ["Close the console, verify the release checksums and replace the executable.",
                      "Installation may request elevation. Your settings and data stay in place."], "Exit and update", () =>
                     {
                         if (offline) throw new ConfigurationError("Go online to install an update.");

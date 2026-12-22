@@ -6,9 +6,6 @@ repo=bobapplemac/litectl
 [[ -z $(git status --porcelain) ]] || { echo 'Commit or move local changes first.' >&2; exit 1; }
 target=$(git rev-parse HEAD)
 gh api "repos/$repo/commits/$target" --silent
-pin=$(sed -n '/^-----BEGIN PUBLIC KEY-----$/,/^-----END PUBLIC KEY-----$/p' install.sh)
-signing_key=${LITECTL_SIGNING_KEY:-$HOME/.config/litectl/release.pem}
-[[ -n $pin && $pin == "$(openssl pkey -in "$signing_key" -pubout)" ]] || { echo 'Missing or mismatched signing key.' >&2; exit 1; }
 args=()
 case "${1:-}" in
     --prerelease) args+=(--prerelease) ;;
@@ -39,7 +36,12 @@ for arch in x64 arm64; do
         -p:LitectlRevision="$rev" -o "$tmp/$arch"
     cp "$tmp/$arch/litectl" "$tmp/assets/litectl-linux-$arch"
 done
-./tools/sign.sh "$rev" "$tmp/assets"
+(
+    cd "$tmp/assets"
+    printf '# bobapplemac/litectl %s\n' "$rev" > SHA256SUMS
+    sha256sum litectl-linux-x64 litectl-linux-arm64 >> SHA256SUMS
+    sha256sum -c SHA256SUMS
+)
 gh release create "$rev" --repo "$repo" --verify-tag --draft --title "litectl $rev" --generate-notes \
     "${args[@]}" "$tmp/assets/"*
 gh release download "$rev" --repo "$repo" -D "$tmp/verify"

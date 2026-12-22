@@ -28,5 +28,22 @@ Read [SPEC.md](SPEC.md) in full before making changes. It defines the first rele
 
 - Turn section 10's scenarios into offline regression tests. Test failure paths, partial results and no-op behavior. Keep stdout clean for command results, diagnostics on stderr and nonzero status for failed or partial operations.
 - Keep native dotnet build, test and documentation commands available without Make. Generate help, reference material, examples and schema from source. Check freshness offline without rewriting, through both native tooling and `make docs-check`. Use UTF-8 and LF.
-- Use increasing integer revisions beginning at r1. Test both Linux architectures and the signed update path before claiming support. Never publish from routine CI or advertise a working install command before the installer and release exist.
+- Use increasing integer revisions beginning at r1. Test both Linux architectures and the update path before claiming support. Never publish from routine CI or advertise a working install command before the installer and release exist.
 - At each milestone report files changed, checks run, failures, assumptions, blockers and unverified live behavior. Explain material design changes before proceeding. Preserve unrelated user work. Verify display titles at both LiteLLM and the resolved OpenCode model list. The plugin cache alone cannot prove what the user sees.
+
+## Architectural Decisions and Reversibility
+
+- Obtain explicit approval before introducing cryptographic signing,
+  certificate management, key pinning, or other mechanisms that create
+  ongoing key management or trust migration obligations.
+- Obtain explicit approval before introducing new mandatory external
+  services, infrastructure dependencies, or recurring maintenance
+  obligations.
+- If an implementation decision would be difficult or impossible for
+  you to reverse under your operating restrictions, disclose that
+  limitation and obtain explicit approval before implementing it.
+- General authorization to implement, prepare, publish, or release
+  software does not constitute approval for these decisions.
+- Prefer the simplest architecture that satisfies the agreed
+  requirements. Present optional security enhancements separately
+  with their benefits, costs, and operational implications.

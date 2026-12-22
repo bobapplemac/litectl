@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build disposable installation fixtures from a committed checkout. No GitHub access or operator key.
+# Build disposable installation fixtures from a committed checkout. No GitHub access or repository keys.
 set -euo pipefail
 umask 077
 cd "$(dirname "$0")/.."
@@ -10,10 +10,6 @@ work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 git archive HEAD | tar -x -C "$work"
 cd "$work"
-export LITECTL_SIGNING_KEY="$work/test.pem"
-openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$LITECTL_SIGNING_KEY" 2>/dev/null
-openssl pkey -in "$LITECTL_SIGNING_KEY" -pubout -out "$work/test.pub"
-tools/pin-key.sh "$work/test.pub"
 
 mkdir r9 r10 r11 r12 bad
 for arch in x64 arm64; do
@@ -24,13 +20,27 @@ for arch in x64 arm64; do
         cp "build/$arch/litectl" "$rev/$asset"
     done
     cp "r10/$asset" "bad/$asset"
-    # Valid signatures with a wrong revision and a post-activation failure respectively.
+    # A mismatched revision and a post-activation failure respectively.
     cp "r10/$asset" "r11/$asset"
     printf '%s\n' '#!/bin/sh' 'if [ "$0" = /opt/litectl/litectl ]; then exit 1; fi' 'echo r12' > "r12/$asset"
 done
-for rev in r9 r10 r11 r12; do tools/sign.sh "$rev" "$rev"; done
-cp r10/SHA256SUMS bad/
-echo invalid > bad/SHA256SUMS.sig
+for rev in r9 r10 r11 r12; do
+    (
+        cd "$rev"
+        printf '# bobapplemac/litectl %s\n' "$rev" > SHA256SUMS
+        sha256sum litectl-linux-x64 litectl-linux-arm64 >> SHA256SUMS
+    )
+done
+cp r10/SHA256SUMS bad/SHA256SUMS
+python3 - "$work/bad/SHA256SUMS" <<'PY'
+import pathlib, sys
+path = pathlib.Path(sys.argv[1])
+lines = path.read_text().splitlines()
+for index in (1, 2):
+    digit = lines[index][0]
+    lines[index] = ("0" if digit != "0" else "1") + lines[index][1:]
+path.write_text("\n".join(lines) + "\n")
+PY
 for arch in x64 arm64; do
     dir="$output/$arch"
     mkdir "$dir"
@@ -38,7 +48,7 @@ for arch in x64 arm64; do
     cp tests/installation-smoke.sh "$dir/scenario"
     for rev in r9 r10 r11 r12 bad; do
         mkdir "$dir/$rev"
-        cp "$rev/SHA256SUMS" "$rev/SHA256SUMS.sig" "$rev/litectl-linux-$arch" "$dir/$rev/"
+        cp "$rev/SHA256SUMS" "$rev/litectl-linux-$arch" "$dir/$rev/"
     done
     touch "$dir/test-guest"
 done

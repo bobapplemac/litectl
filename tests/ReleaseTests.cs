@@ -40,21 +40,17 @@ public class ReleaseTests : Temporary
     [Theory]
     [InlineData("good")]
     [InlineData("checksum")]
-    [InlineData("signature")]
-    [InlineData("tag")]
+    [InlineData("manifest")]
     [InlineData("version")]
     [InlineData("incomplete")]
     public async Task ValidateBeforeActivation(string scenario)
     {
         if (!OperatingSystem.IsLinux()) return;
-        using var key = RSA.Create(2048);
-        var tag = scenario == "tag" ? "r9" : "r10";
+        var tag = scenario == "manifest" ? "r9" : "r10";
         string version = scenario == "version" ? "r11" : "r10";
         var script = Encoding.ASCII.GetBytes($"#!/bin/sh\necho {version}\n");
         var hash = Convert.ToHexStringLower(SHA256.HashData(script));
         var manifest = Encoding.ASCII.GetBytes($"# bobapplemac/litectl {tag}\n{hash}  litectl-linux-x64\n{hash}  litectl-linux-arm64\n");
-        var signature = key.SignData(manifest, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
-        if (scenario == "signature") signature[0] ^= 1;
         using var gateway = new FakeGateway
         {
             Instead = request =>
@@ -64,7 +60,6 @@ public class ReleaseTests : Temporary
                 var content = request.RequestUri.Segments.Last() switch
                 {
                     "SHA256SUMS" => manifest,
-                    "SHA256SUMS.sig" => signature,
                     _ => scenario == "checksum" ? "bad"u8.ToArray() : script
                 };
                 return new HttpResponseMessage(scenario == "incomplete" ? HttpStatusCode.PartialContent : HttpStatusCode.OK)
@@ -73,7 +68,7 @@ public class ReleaseTests : Temporary
         };
         using var client = ModelApi.OpenClient(gateway);
         var update = new Releases(client, "r9");
-        Task Stage() => update.Stage("r10", Folder, key.ExportSubjectPublicKeyInfoPem(), default);
+        Task Stage() => update.Stage("r10", Folder, default);
         if (scenario == "good") await Stage();
         else if (scenario == "incomplete") await Assert.ThrowsAsync<ApiError>(Stage);
         else await Assert.ThrowsAsync<ConfigurationError>(Stage);

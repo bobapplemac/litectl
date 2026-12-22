@@ -9,7 +9,7 @@ help:
 	  '  test        Build and run the offline test suite' \
 	  '  docs        Regenerate references and examples after restore' \
 	  '  docs-check  Check generated files without rewriting them after restore' \
-	  '  publish     Sign and publish a public GitHub release (maintainers only)' '' \
+	  '  publish     Publish a public GitHub release (maintainers only)' '' \
 	  'See docs/DEVELOPMENT.md for prerequisites and release checks.'
 
 build:

@@ -1,5 +1,5 @@
 #!/bin/bash
-# For a disposable Linux test guest with user "review" and locally signed fixtures only.
+# For a disposable Linux test guest with user "review" and local fixtures only.
 set -euo pipefail
 [[ $EUID == 0 && -f /bundle/test-guest && ! -e /opt/litectl && ! -e /usr/local/bin/litectl ]] || exit 2
 cd /
