@@ -26,8 +26,10 @@ Read public manifests' endpoints with an identifying user agent. [OpenRouter](ht
 An isolated LiteLLM 1.112.2 process with temporary PostgreSQL data served an existing configuration row and two database deployments with the same public alias. A dedicated temporary virtual key exercised the console and CLI. An external provider manifest directed the catalog to a loopback fixture. No paid inference was involved.
 
 - With no prior state, preview and sync selected the supported deployment. Its alias and unrelated metadata survived. The other database deployment was unsupported. A second committed sync was unchanged.
+- The terminal console registered an additional offering with the exact ID, title and named credential. In-place lab editing, confirmed renaming, a subsequent no-op and restoring a manually edited display title were tested with the self-contained build.
 - The terminal console excluded the supported row, a separate CLI invocation skipped it and explicit inclusion restored sync. Removing the unsupported row through the console left the same-alias sibling and named credential available. Team public aliases and restricted lookup are covered by offline HTTP fixtures.
 - Read-only comparison against an authorized development gateway found 26 deployments with identical titles in LiteLLM and the external plugin cache. Both builds previewed the same deployment IDs without gateway or local file changes. A preview gives no evidence of write grants.
+- The Linux x64 container and Debian 13 ARM64 guest under QEMU passed the terminal smoke test and the signed installer, upgrade, downgrade rejection and rollback scenarios. An isolated unreachable gateway correctly failed both preview and sync without any prior local history.
 
 ## OpenCode display names
 
@@ -39,7 +41,7 @@ Both litectl and the predecessor use `model_info.display_name`. In fresh, networ
 | 2.6.6 | 1.12.2 | Disabled | 26/26 | 26/26 |
 | 2.6.7 | 1.13.1 | Disabled | 26/26 | 26/26 |
 
-The [2.6.6 built-in provider](https://github.com/anomalyco/opencode/blob/v2.6.6/packages/core/src/plugin/provider/litellm.ts#L356-L381) uses the alias as the model name. Separate fixtures with both old and new alias formats reproduced this behavior. The external plugin cached the expected labels in both cases. Disabling only the competing provider retained the exact IDs. See [OpenCode discovery](OPERATIONS.md#opencode-discovery) for configuration and checks. These tests cover the OpenCode model service. Paseo's rendered selector remains unverified.
+The [2.6.6 built-in provider](https://github.com/anomalyco/opencode/blob/v2.6.6/packages/core/src/plugin/provider/litellm.ts#L356-L381) uses the alias as the model name. Separate fixtures with both old and new alias formats reproduced this behavior. The external plugin cached the expected labels in both cases. Disabling only the competing provider retained the exact IDs. See [OpenCode discovery](OPERATIONS.md#opencode-discovery) for configuration and checks. A real OpenCode 2.6.6 terminal session in a pseudo-terminal reproduced the raw aliases in `/models`. Both the saved directive and a one-process `OPENCODE_CONFIG_CONTENT` override restored readable labels. The latter also worked with an empty cache. Paseo's rendered selector remains unverified.
 
 ## Integrated beta checks · 2026-12-21
 

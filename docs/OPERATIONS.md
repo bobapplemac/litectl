@@ -67,6 +67,12 @@ If the selector shows `openrouter/lab/model` instead of a title, check the resol
 
 If you already use the external plugin on this version, insert `"-opencode.provider.litellm"` before it in your existing `plugins` array. Keep your external plugin entry, its version, other plugins, environment variables and provider settings. Use the config loaded by the OpenCode process serving the client. See [OpenCode plugin settings](https://opencode.ai/docs/plugins/). The directive disables the built-in only. Do not disable the built-in without configuring another LiteLLM provider.
 
+To try this in one terminal when the external plugin is already configured, run the command below and open `/models`. It starts a private OpenCode server for that session. It leaves shared services and configuration files alone. If you already supply `OPENCODE_CONFIG_CONTENT`, merge the directive into it for the test.
+
+```sh
+OPENCODE_CONFIG_CONTENT='{"plugins":["-opencode.provider.litellm"]}' opencode --standalone
+```
+
 For a new setup, use an inference-scoped key separate from the litectl management key. No per-model entries are needed. The instance ID supplies the first component. This example shows a tested OpenCode 2 configuration.
 
 ```json

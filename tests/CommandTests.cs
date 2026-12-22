@@ -13,6 +13,21 @@ public class CommandTests : ManagerTests
     }
 
     [Fact]
+    public async Task FirstRunDistinguishesEmptyInventoryFromDeniedAccess()
+    {
+        var empty = await Command("sync", "--dry-run");
+        Assert.Equal(0, empty.Code);
+        Assert.Empty(empty.Json.GetProperty("results").EnumerateArray());
+        Assert.Equal("GET /model/info", Assert.Single(Gateway.Calls));
+        Gateway.Instead = _ => FakeGateway.Json(new { }, System.Net.HttpStatusCode.Forbidden);
+        var denied = await Command("sync", "--dry-run");
+        Assert.NotEqual(0, denied.Code);
+        Assert.False(denied.Json.GetProperty("success").GetBoolean());
+        Assert.Empty(Gateway.Writes);
+        Assert.False(File.Exists(Config.StateFile));
+    }
+
+    [Fact]
     public async Task StatusIsOfflineAndDoctorDoesNotTestWrites()
     {
         Gateway.Add("a");

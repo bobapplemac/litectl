@@ -181,6 +181,42 @@ public class AutomaticSyncTests : ManagerTests
         await Assert.ThrowsAsync<ConfigurationError>(() => Manager.Sync(false, null, default));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task InterruptedFirstBetaWritesAreVerifiedWithoutBeingRepeated(bool block)
+    {
+        Gateway.Add("a");
+        if (block)
+        {
+            await Manager.Sync(false, null, default);
+            Gateway.Add("sibling");
+        }
+        var plan = await Preview(new(block ? ActionKind.Disable : ActionKind.Rename, "a"));
+        Gateway.LoseReply = true;
+        Assert.False(Assert.Single(await Manager.Commit([plan], default)).Success);
+        var file = Config.StateFile;
+        var json = JsonNode.Parse(File.ReadAllText(file))!.AsObject();
+        json["version"] = 1;
+        json.Remove("exclusions");
+        var pending = json["pending"]!["a"]!.AsObject();
+        Assert.NotNull(pending["owner"]);
+        pending.Remove("fingerprint");
+        if (block) pending["siblings"]!["sibling"] = Routes.LegacySibling(Gateway.Get("sibling"));
+        else pending["action"] = "Adopt";
+        File.WriteAllText(file, json.ToJsonString());
+        Gateway.Calls.Clear();
+        var saved = State.Load(Config).Pending["a"];
+        Assert.Equal(block ? ActionKind.Disable : ActionKind.LegacyAdopt, saved.Action);
+        Assert.Equal(SyncStatus.Review, Bind("a").Status);
+        await Manager.Recover("a", saved, false, default);
+        Assert.Empty(Gateway.Writes);
+        Assert.Empty(State.Load(Config).Pending);
+        Assert.True(Bind("a").Included);
+        Assert.Equal(block, Gateway.Get("a").Blocked);
+        Assert.Equal("DeepSeek V4.1 Flash 1017", Bind("a").History!.Name!.Title);
+    }
+
     [Fact]
     public async Task ExclusionsSurviveProviderReconnectAndNewDeploymentsFollowTheDefault()
     {
