@@ -94,7 +94,8 @@ internal sealed partial class Tui
             int n = group.Select(o => o.Provider.Id).Distinct().Count();
             string label = $"{main.Name.Title}   {main.Lab}   ·   {n} provider{(n == 1 ? "" : "s")}";
             return new Choice(group.Key, label, () => Compare(group.Key), string.Join(' ', group.Select(Keywords)));
-        }), Filters() == "none" ? null : [Filters()]), results: true);
+        }), Filters() == "none" ? null : [Filters()],
+            Crumb: title == "All models" ? "Search" : null), results: true);
     }
 
     private string Registered(Offering offer)
@@ -117,7 +118,8 @@ internal sealed partial class Tui
                 () => Detail(o.Key), Keywords(o))),
                 ["Variant · input/output USD per million · context · status · exact ID",
                     .. list.GroupBy(o => o.Alias, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1)
-                        .Select(g => "Shared alias · compare routes before adding " + g.Key)]);
+                        .Select(g => "Shared alias · compare routes before adding " + g.Key)],
+                Crumb: list.FirstOrDefault()?.Name.Title);
         });
     }
 
@@ -170,6 +172,7 @@ internal sealed partial class Tui
                 ct => cache.Repository(repo, offline, ct), result => nav.Message("Repository", result.Label(settings),
                 result.Data?.Id ?? "No verified reference", "Base   " + (result.Data?.Base ?? "unknown")))));
         choices.Add(new("back", "Back to offerings", nav.Back));
-        return new(o.Name.Title, choices, OfferLines(o));
+        return new(o.Name.Title, choices, OfferLines(o),
+            Crumb: o.Provider.DisplayName + (o.Variants.Length == 0 ? "" : " · " + o.Label));
     });
 }

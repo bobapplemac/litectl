@@ -46,12 +46,13 @@ try:
     expect(b"localhost:4000_", b"\x7f\x1b[F")
     expect(b"Dedicated management key", b"\r")
     expect(b"*********", b"\x1b[200~private-test\x1b[201~")
-    expect(b"Welcome to litectl", b"\x1b")
+    expect(b"Work offline", b"\x1b")
     expect(b"Search models", b"3")
     expect(b"All models", b"1")
     expect(b"Qwen 4_", b"Qwen 4")
     expect(b"Qwen _", b"\x7f")
     expect(b"All visible deployments", b"\t")
+    expect(b"Deployments > ", b"1")
     expect(b"Qwen _", b"\x1b[Z")
     resize(17, 58)
     process.send_signal(signal.SIGWINCH)
@@ -65,6 +66,8 @@ try:
     assert process.wait(timeout=10) == 0
     assert termios.tcgetattr(slave) == original, "Terminal mode was not restored"
     assert b"private-test" not in capture
+    assert b"Depth " not in capture and b"Esc x" not in capture
+    assert b"Models > " in capture and b"All visible" in capture
     print("Terminal navigation, masking, resize and mode restoration passed")
 finally:
     if process.poll() is None:

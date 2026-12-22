@@ -26,7 +26,7 @@ internal sealed partial class Tui
         var list = new List<Choice>
         {
             new("browse", "Browse catalog", () => Search(provider: id)),
-            new("deployments", "Associated deployments", () => ListDeployments(b => b.Provider?.Id == id)),
+            new("deployments", "Associated deployments", () => ListDeployments("Associated", b => b.Provider?.Id == id)),
             new("refresh", "Refresh catalog", () => Refresh(id))
         };
         if (!settings.Configured) list.Add(new("setup", "Connect to LiteLLM", Setup));
@@ -54,24 +54,24 @@ internal sealed partial class Tui
 
     private View Deployments() => new("Deployments",
         [
-            new("all", "All visible deployments", () => ListDeployments(_ => true)),
+            new("all", "All visible deployments", () => ListDeployments("All visible", _ => true)),
             new("sync", "Preview sync", () => nav.Push(() => new("Sync scope",
                 [new("all", "All included", () => PreviewSync(null)), new("selected", "Select deployments", () => SelectDeployments(false))]))),
             new("excluded", $"Excluded from sync   {deployments.Count(b => b.Status == SyncStatus.Excluded)}",
-                () => ListDeployments(b => b.Status == SyncStatus.Excluded)),
-            new("skipped", "Unsupported, paused or pending", () => ListDeployments(b => !b.CanToggle)),
-            new("blocked", "Blocked", () => ListDeployments(b => b.Row.Blocked == true)),
+                () => ListDeployments("Excluded", b => b.Status == SyncStatus.Excluded)),
+            new("skipped", "Unsupported, paused or pending", () => ListDeployments("Skipped", b => !b.CanToggle)),
+            new("blocked", "Blocked", () => ListDeployments("Blocked", b => b.Row.Blocked == true)),
             new("provider", "Filter by provider", () => nav.Push(() => new("Deployment providers",
-                files.Providers.Keys.Select(id => new Choice(id, id, () => ListDeployments(b => b.Provider?.Id == id)))))),
+                files.Providers.Keys.Select(id => new Choice(id, id, () => ListDeployments(id, b => b.Provider?.Id == id)))))),
             new("names", "Review names in bulk", () => SelectDeployments(true)),
             new("pending", $"Review pending actions   {PendingCount}", PendingActions),
             new("refresh", "Refresh inventory", () => Reload(start: true))
         ], [online ? $"{deployments.Length} visible · {deployments.Count(b => b.Included)} included in sync"
             : gatewayError ?? (offline ? "Offline" : "Waiting for a LiteLLM connection")]);
 
-    private void ListDeployments(Func<Binding, bool> filter)
+    private void ListDeployments(string label, Func<Binding, bool> filter)
     {
-        nav.Push(() => new("Deployments", deployments.Where(filter).Select(b => new Choice(b.Row.Id,
+        nav.Push(() => new(label, deployments.Where(filter).Select(b => new Choice(b.Row.Id,
             $"{b.Status}   {(b.Row.Blocked == true ? "blocked   " : "")}{b.Row.Alias}",
             () => Inspect(b.Row.Id), $"{b.Provider?.Id} {b.Row.Model} {b.Row.Id} {b.Row.Credential} {Deployment.Text(b.Row.Info, Metadata.DisplayNameField)}"))), results: true);
     }
@@ -119,7 +119,8 @@ internal sealed partial class Tui
             choices.Add(new("remove", "Remove this deployment", () => Preview(new(ActionKind.Remove, id))));
         if (binding.Provider is { } p) choices.Add(new("provider", "Open provider", () => Provider(p.Id)));
         choices.Add(new("back", "Back", nav.Back));
-        return new(binding.Row.Alias, choices, DeploymentLines(binding));
+        return new(binding.Row.Alias, choices, DeploymentLines(binding),
+            Crumb: Deployment.Text(binding.Row.Info, Metadata.DisplayNameField) ?? binding.Row.Alias);
     });
     private void ToggleSync(Binding binding)
     {

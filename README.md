@@ -39,7 +39,7 @@ A self-contained review binary needs no SDK. Put it in its own writable director
 | Q | Quit immediately outside text entry and search |
 | Ctrl+C | Cancel active work or exit |
 
-The header shows the current depth and how many times to press Esc to reach the top of this tab, including any filters. Confirmations start on Cancel. Select the action and press Enter to approve it. Numeric shortcuts cannot confirm. Use a terminal of at least 80×24.
+Breadcrumbs below the tabs show your path, such as `Deployments > All visible > Ergo 1.0`. On narrow screens, `...` stands for earlier steps. Confirmations start on Cancel. Select the action and press Enter to approve it. Numeric shortcuts cannot confirm. Use a terminal of at least 80×24.
 
 ## Before managing an existing gateway
 

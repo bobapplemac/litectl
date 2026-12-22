@@ -29,7 +29,7 @@ public class NavigationTests
             nav.Handle(new(TerminalKey.Right));
             nav.Handle(new(TerminalKey.Escape));
             Assert.False(nav.Quit);
-            Assert.Equal(0, nav.BackSteps);
+            Assert.Empty(nav.Breadcrumbs());
         }
         nav.Handle(new(TerminalKey.Escape));
         nav.Handle(new(TerminalKey.Down));
@@ -45,30 +45,50 @@ public class NavigationTests
     }
 
     [Fact]
-    public void BackStepsIncludeParentQueriesAndEditorAndTrackEachTab()
+    public void BreadcrumbsTrackEachTabAndNeverIncludeQueriesOrInput()
     {
         var nav = Build();
         nav.Handle(Key.TextKey("/"));
         nav.Handle(Key.TextKey("Q"));
-        nav.Push(() => new("Models", []), results: true);
+        nav.Push(() => new("Search", []), results: true);
         nav.Handle(Key.TextKey("4"));
         nav.Message("Review");
         nav.Ask("Model name", "lab/model", _ => Assert.Fail());
-        Assert.Equal(2, nav.Depth);
-        Assert.Equal(5, nav.BackSteps);
-        Assert.Contains("Depth 2  Esc x5 to top", Frame.Render(nav, 80, 24, "blue")[0]);
+        Assert.Equal(["Search", "Review", "Model name"], nav.Breadcrumbs());
+        var trail = Frame.Render(nav, 80, 24, "blue")[1];
+        Assert.Contains("Models > Search > Review > ", trail);
+        Assert.Contains("Model name", trail);
+        Assert.DoesNotContain("lab/model", trail);
         nav.Handle(new(TerminalKey.Escape));
         nav.Handle(new(TerminalKey.Tab));
-        Assert.Equal(0, nav.BackSteps);
+        Assert.Empty(nav.Breadcrumbs());
         nav.Handle(new(TerminalKey.Tab, Shift: true));
         for (int i = 4; i > 0; i--)
         {
-            Assert.Equal(i, nav.BackSteps);
+            Assert.Equal(i switch { 4 => 2, 3 or 2 => 1, _ => 0 }, nav.Breadcrumbs().Count());
             nav.Handle(new(TerminalKey.Escape));
         }
         Assert.True(nav.AtRoot);
         Assert.False(nav.QuitPrompt);
         Assert.False(nav.Quit);
+    }
+
+    [Fact]
+    public void NarrowBreadcrumbsPreserveRootAndCurrentAndSanitizeLabels()
+    {
+        var nav = Build();
+        nav.Go(1);
+        nav.Push(() => new("All visible", []));
+        nav.Push(() => new(new string('界', 40), []));
+        nav.Message("Edit\u001btitle");
+        var line = Frame.Render(nav, 36, 15, "cyan")[1];
+        Assert.Contains("Deployments > ... > ", line);
+        Assert.Contains("Edit title", line);
+        Assert.True(XenoAtom.Ansi.AnsiText.GetVisibleWidth(line, 4) <= 34);
+        nav.Back();
+        Assert.True(XenoAtom.Ansi.AnsiText.GetVisibleWidth(Frame.Render(nav, 36, 15, "cyan")[1], 4) <= 34);
+        nav.Back();
+        Assert.Contains("All visible", Frame.Render(nav, 80, 24, "cyan")[1]);
     }
 
     [Fact]

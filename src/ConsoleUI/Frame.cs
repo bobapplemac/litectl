@@ -37,20 +37,23 @@ internal static class Frame
         string accent = Environment.GetEnvironmentVariable("NO_COLOR") == null ? $"\x1b[{code}m" : "";
         const string margin = "  ";
         var header = margin + string.Join("   ", Tabs.Select((tab, i) => i == nav.Tab ? Bold + accent + "\x1b[4m" + tab + Reset : tab));
-        string location = nav.BackSteps == 0 ? $"litectl {Program.Revision}"
-            : $"Depth {nav.Depth}  Esc x{nav.BackSteps} to top";
-        if (columns < 72 && nav.BackSteps != 0) location = $"Esc x{nav.BackSteps}";
+        string location = $"litectl {Program.Revision}";
         if (AnsiText.GetVisibleWidth(header, 4) + location.Length + 4 > columns)
             header = margin + Bold + accent + Tabs[nav.Tab] + Reset + "    Tab / Shift+Tab";
         int gap = columns - 2 - AnsiText.GetVisibleWidth(header, 4) - location.Length;
         screen[0] = gap >= 1 ? header + new string(' ', gap) + Dim + Plain(location) + Reset : header;
 
         void Line(int index, string text, string style = "") => screen[index] = margin + style + Crop(text, width) + Reset;
+        var current = nav.Input == null ? nav.Page.Content() : null;
+        bool clipped = false;
+        if (!nav.AtRoot || nav.Input != null)
+            screen[1] = margin + Trail(Tabs[nav.Tab], nav.Breadcrumbs(), width, accent, out clipped);
+
         int r = 2, end = rows - 3;
         string footer;
         if (nav.Input is { } edit)
         {
-            Line(r++, edit.Title, Bold);
+            if (clipped) Line(r++, edit.Title, Bold);
             foreach (var line in Wrap(edit.Lines, width).Take(Math.Max(0, end - r - 3))) Line(r++, line);
             r++;
             screen[r] = margin + accent + "> " + EditLine(edit, width - 2) + Reset;
@@ -59,10 +62,13 @@ internal static class Frame
         else
         {
             var page = nav.Page;
-            var view = page.Content();
+            var view = current!;
             var choices = page.Filter(view);
             int n = choices.Length;
-            Line(r++, view.Title + (page.Searching ? $"   {n} results" : ""), Bold);
+            if (nav.AtRoot || clipped || view.Crumb != null)
+                Line(r++, view.Title + (page.Searching ? $"   {n} results" : ""), Bold);
+            else if (page.Searching) Line(r++, $"{n} results", Dim);
+            else r++;
             if (page.Searching) Line(r++, "Search  " + page.Query + "_", accent);
             var body = Wrap(view.Lines ?? [], width).ToArray();
             int space = end - r;
@@ -107,6 +113,23 @@ internal static class Frame
             Line(rows - 1, "Left/Right choose   Enter select   Esc cancel   Q quit", Dim);
         }
         return screen;
+    }
+
+    private static string Trail(string root, IEnumerable<string> path, int width, string accent, out bool clipped)
+    {
+        var labels = path.Select(Plain).ToArray();
+        string current = labels[^1];
+        string prefix = root + " > ";
+        int Width(string value) => AnsiText.GetVisibleWidth(value, 4);
+        // Keep the tab and current screen, then fit as many recent parents as possible.
+        for (int first = 0; first < labels.Length; first++)
+        {
+            var parents = first == 0 ? root : root + " > ...";
+            prefix = string.Join(" > ", labels[first..^1].Prepend(parents)) + " > ";
+            if (Width(prefix) + Width(current) <= width) break;
+        }
+        clipped = Width(prefix) + Width(current) > width;
+        return Dim + prefix + Reset + Bold + accent + Crop(current, width - Width(prefix)) + Reset;
     }
 
     internal static string EditLine(Editor editor, int width)

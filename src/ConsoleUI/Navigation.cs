@@ -6,11 +6,20 @@ namespace Litectl.ConsoleUI;
 internal sealed record Choice(string Id, string Label, Action Open, string? Keywords = null, Action? Toggle = null);
 
 internal sealed record View(string Title, IEnumerable<Choice> Choices, IEnumerable<string>? Lines = null,
-    string? Hint = null, Action? Apply = null);
+    string? Hint = null, Action? Apply = null, string? Crumb = null);
 
 internal sealed class Page(Func<View> content, bool results = false, bool confirm = false)
 {
-    public Func<View> Content { get; } = content;
+    private string? label;
+    public string Label => label ?? Title(Content());
+
+    private static string Title(View view) => view.Crumb ?? view.Title;
+    public View Content()
+    {
+        var view = content();
+        label = Title(view);
+        return view;
+    }
     public bool Results { get; } = results;
     public bool Confirm { get; } = confirm;
     public bool Searching { get; set; } = results;
@@ -121,10 +130,11 @@ internal sealed class Navigation(params Page[] roots)
     public int Tab { get; private set; }
     public Page Page => pages[Tab].Peek();
     public bool AtRoot => pages[Tab].Count == 1;
-    // Esc first cancels the editor or clears a query, including queries on parent pages.
-    public int Depth => pages[Tab].Count - 1;
-    public int BackSteps => Depth + pages[Tab].Count(p => p.EscapeClearsSearch)
-        + (Input != null || QuitPrompt ? 1 : 0);
+    public IEnumerable<string> Breadcrumbs()
+    {
+        foreach (var page in pages[Tab].Reverse().Skip(1)) yield return page.Label;
+        if (Input != null) yield return Input.Title;
+    }
     public bool QuitPrompt { get; private set; }
     public bool QuitSelected { get; private set; }
     public Editor? Input { get; private set; }
