@@ -98,8 +98,13 @@ internal sealed partial class Tui
         && (maximumPrice == null || PerMillion(o, "input_cost_per_token", listed: true) <= maximumPrice)
         && capabilities.All(c => Fact(o, c).ValueKind == JsonValueKind.True);
 
-    private IEnumerable<Binding> Matches(Offering o) => deployments.Where(b => b.Provider?.Id == o.Provider.Id
-        && Routes.Matches(b.Row, o.Provider, o.Route));
+    private static bool Matches(Binding b, Offering o) =>
+        b.Provider?.Id == o.Provider.Id && Routes.Matches(b.Row, o.Provider, o.Route);
+
+    private IEnumerable<Binding> Matches(Offering o) => deployments.Where(b => Matches(b, o));
+
+    internal static string CatalogMarker(IEnumerable<Offering> visible, Binding[] inventory) =>
+        visible.Any(o => inventory.Any(b => Matches(b, o))) ? "✓ " : "  ";
 
     private IEnumerable<Offering> Filtered(string? provider) => offers.Where(o =>
         o.Dynamic == dynamicOnly && (labFilter == null || o.Lab == labFilter)
@@ -114,7 +119,8 @@ internal sealed partial class Tui
     private View Results(string? provider)
     {
         bool single = (provider ?? providerFilter) != null;
-        bool showLab = !single || catalogWidth >= 86;
+        int width = catalogWidth - 2; // Reserve the same space for checked and unchecked rows.
+        bool showLab = !single || width >= 86;
         int sort = single ? providerSort : catalogSort;
         if (!showLab && sort == 1) sort = 0;
         var groups = Filtered(provider).GroupBy(o => o.Group).Select(g => new
@@ -143,13 +149,14 @@ internal sealed partial class Tui
         if (single) lines.Add("Listed USD per million tokens   ·   * Variable   ~ Estimate   — Unknown");
         const string controls = "[F2] Sort  [F3] Filter  [F4] Refresh  ";
         return new(provider ?? "Catalog", sorted.Select(g => new Choice(g.Items.Key,
-            single ? ProviderRow(g.Main, catalogWidth)
-                : $"{Frame.CatalogCell(g.Main.CatalogTitle, 40)}  {Frame.Cell(g.Main.Lab, 18)}  {g.Count,5}",
+            (online ? CatalogMarker(g.Items, deployments) : "  ") +
+            (single ? ProviderRow(g.Main, width)
+                : $"{Frame.CatalogCell(g.Main.CatalogTitle, 40)}  {Frame.Cell(g.Main.Lab, 18)}  {g.Count,5}"),
             () => OpenOffers(g.Items.ToArray(), g.Main.CatalogTitle), g.Words,
             Hint: g.Items.Count() == 1 ? controls + "[Enter] Details  [Esc] Back" : controls + "[Enter] Compare  [Esc] Back")),
             lines, controls + "[Esc] Back", Sort, FilterMenu: FilterMenu, Refresh: () => Refresh(provider ?? "*"),
-            Header: single ? "  " + ProviderColumns(catalogWidth, Column("Model"), Column("Lab"), Column("Context"), Column("Input"), Column("Output"))
-                : $"{Frame.Cell(Column("Model"), 40)}  {Frame.Cell(Column("Lab"), 18)}  {Column("Providers")}");
+            Header: single ? "    " + ProviderColumns(width, Column("Model"), Column("Lab"), Column("Context"), Column("Input"), Column("Output"))
+                : $"    {Frame.Cell(Column("Model"), 40)}  {Frame.Cell(Column("Lab"), 18)}  {Column("Providers")}");
     }
 
     internal static string ProviderRow(Offering o, int width) =>

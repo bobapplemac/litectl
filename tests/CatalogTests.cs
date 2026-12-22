@@ -16,6 +16,23 @@ public class CatalogTests : Temporary
     private static Resolver Resolver => new(Registry.Parse(Read("registry")));
     private static CatalogSnapshot Snapshot(string provider) => Catalog.Normalize(Definition(provider), Read(provider + "-models"));
 
+    [Fact]
+    public void CheckmarkRequiresAnAddedRouteWithinTheVisibleGroup()
+    {
+        var router = Definition("openrouter");
+        var offers = Resolver.List(router, Snapshot("openrouter")).ToArray();
+        var original = offers.Single(o => o.Route == FakeGateway.Route);
+        var floor = offers.Single(o => o.Route == FakeGateway.Route + ":floor");
+        var other = original with { Provider = Definition("aimlapi") };
+        var gateway = new FakeGateway();
+        var row = gateway.Add("a", route: floor.Route);
+        Binding[] inventory = [new(row, router, SyncStatus.Excluded, "")];
+        Assert.Equal("✓ ", ConsoleUI.Tui.CatalogMarker([other, original, floor], inventory));
+        Assert.Equal("  ", ConsoleUI.Tui.CatalogMarker([original, other], inventory));
+        Assert.Equal("  ", ConsoleUI.Tui.CatalogMarker([floor with { Provider = other.Provider }], inventory));
+        Assert.Equal("  ", ConsoleUI.Tui.CatalogMarker([floor], []));
+    }
+
     [Theory]
     [InlineData("openrouter", 4)]
     [InlineData("openference", 9)]
