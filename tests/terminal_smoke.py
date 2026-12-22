@@ -50,7 +50,7 @@ try:
     expect(b"Search models", b"3")
     expect(b"Browse by lab", b"2")
     expect(b"Search models", b"\x1b")
-    expect(b"All visible deployments", b"\x1b[Z")
+    expect(b"View models", b"\x1b[Z")
     expect(b"Synchronization", b"\x1b[Z")
     expect(b"Accent color", b"4")
     expect(b"> 2  blue", b"\x1b[B")
@@ -66,16 +66,20 @@ try:
     expect(b"Save lab mapping?", b"z-ai\r")
     expect(b"Add mapping", b"\x1b")
     expect(b"Lab mappings   0", b"\x1b")
-    expect(b"All visible deployments", b"\t")
+    expect(b"View models", b"\t")
     expect(b"Search models", b"\t")
     expect(b"All models", b"1")
     expect(b"Qwen 4_", b"Qwen 4")
     expect(b"Qwen _", b"\x7f")
-    expect(b"All visible deployments", b"\x1b[Z")
-    expect(b"Deployments > ", b"1")
+    expect(b"View models", b"\x1b[Z")
+    expect(b"Models > ", b"1")
     expect(b"Model path", b"\x1bOQ")
     expect(b"Status", b"\x1bOQ")
     expect(b"Display name", b"\x1bOQ")
+    expect(b"Filter models", b"\x1bOR")
+    expect(b"[F4] Select", b"1")
+    expect(b"0 selected", b"\x1bOS")
+    expect(b"[F4] Select", b"\x1b")
     expect(b"Qwen _", b"\t")
     resize(17, 58)
     process.send_signal(signal.SIGWINCH)
@@ -90,7 +94,7 @@ try:
     assert termios.tcgetattr(slave) == original, "Terminal mode was not restored"
     assert b"private-test" not in capture
     assert b"Depth " not in capture and b"Esc x" not in capture
-    assert b"Models > " in capture and b"All visible" in capture
+    assert b"Catalog > " in capture and b"All models" in capture
     print("Terminal navigation, masking, resize and mode restoration passed")
 finally:
     if process.poll() is None:

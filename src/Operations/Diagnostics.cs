@@ -39,7 +39,7 @@ internal sealed partial class Manager
         foreach (var (id, excluded) in state.Exclusions)
             items.Add(new(id, excluded.Provider ?? "", true, "Excluded from sync"));
         foreach (var pending in state.Pending.Values)
-            items.Add(new(pending.Target, pending.Provider, true, $"Pending {pending.Action} since {pending.Started:u} · review in Deployments"));
+            items.Add(new(pending.Target, pending.Provider, true, $"Pending {pending.Action} since {pending.Started:u} · review in Models"));
         var sync = state.LastSync?.ToString("u") ?? "never";
         int suspended = state.Deployments.Values.Count(m => m.Review != null);
         return new("status", files.Errors.Count == 0,

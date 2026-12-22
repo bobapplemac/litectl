@@ -21,7 +21,7 @@ internal sealed partial class Tui
         static string Diff(Plan plan) => $"{plan.Row.Alias} → {plan.Alias}";
         void Review(Plan[] plans)
         {
-            if (plans.Length == 0) { nav.Notice = "Select one or more deployments"; return; }
+            if (plans.Length == 0) { nav.Notice = "Select one or more models"; return; }
             nav.Confirm(plans.Length == 1 ? "Change 1 model path?" : $"Change {plans.Length} model paths?",
                 ["Only LiteLLM aliases change. Update client references to the old paths.",
                  .. changing ? new[] { $"Save {format} after all selected paths verify." } : Array.Empty<string>(),
@@ -47,8 +47,8 @@ internal sealed partial class Tui
             List<Choice> choices = [];
             if (plans.Length > 0)
             {
-                choices.Add(new("all", "Apply to all eligible deployments", () => Review(plans)));
-                choices.Add(new("pick", "Select individual deployments", Pick));
+                choices.Add(new("all", "Apply to all eligible models", () => Review(plans)));
+                choices.Add(new("pick", "Select individual models", Pick));
             }
             if (changing) choices.Add(new("save", "Save setting only", SaveOnly));
             choices.Add(new("cancel", "Cancel", nav.Back));

@@ -11,7 +11,7 @@ internal sealed partial class Tui
                 new("offline", "Work offline", () => { nav.Back(); Offline(); })
             ],
             ["Find one model, compare providers and choose the exact route.",
-             "Use a dedicated management key. Discovery leaves deployments alone."]));
+             "Use a dedicated management key. Discovery leaves models alone."]));
     }
 
     private void Offline()
@@ -65,12 +65,12 @@ internal sealed partial class Tui
                     nav.Push(() => new("Connected to LiteLLM",
                         [
                             .. returnToOffering ? new[] { new Choice("return", "Return to selected offering", nav.Back) } : [],
-                            new("review", "Review deployments and sync", () => { nav.Back(); nav.Go(DeploymentsTab); nav.Root(); }),
+                            new("review", "Review models and sync", () => { nav.Back(); nav.Go(ModelsTab); nav.Root(); }),
                             new("cron", "Set up automatic sync", Schedule),
-                            new("browse", "Browse models", () => { nav.Back(); nav.Go(ModelsTab); nav.Root(); })
+                            new("browse", "Browse catalog", () => { nav.Back(); nav.Go(CatalogTab); nav.Root(); })
                         ],
-                        [$"{count} deployments visible · supported providers sync by default",
-                         "Review exclusions in Deployments before enabling cron.",
+                        [$"{count} models visible · supported providers sync by default",
+                         "Review exclusions in Models before enabling cron.",
                          "Cron is optional. You can set it up later in Settings."]));
                 }, e => ConnectionFailed(Problems.Describe(e), returnToOffering));
             }, true, "Send only to " + proposed.Gateway,
@@ -118,7 +118,7 @@ internal sealed partial class Tui
         List<Choice> choices = [];
         if (settings.Configured && !offline)
             choices.Add(new("test", "Test connection", () => Run("Checking LiteLLM read access",
-                ct => api.Inventory(ct), rows => { Reload(); nav.Notice = $"Connected · {rows.Count} visible deployments"; })));
+                ct => api.Inventory(ct), rows => { Reload(); nav.Notice = $"Connected · {rows.Count} visible models"; })));
         choices.Add(new("setup", settings.Configured ? "Change gateway" : "Connect to LiteLLM", Setup));
         if (settings.Configured)
             choices.Add(new("key", "Update management key", () => Setup(false, keyOnly: true)));

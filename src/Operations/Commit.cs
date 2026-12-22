@@ -175,7 +175,7 @@ internal sealed partial class Manager
             || saved.Alias != pending.Alias || pending.Blocked != null && saved.Blocked != pending.Blocked
             || saved.Provider != null && saved.Provider != pending.Provider
             || pending.Fields!.Any(p => !Changes.Equal(Changes.Current(saved, p.Key), p.Value, p.Key)))
-            throw new ConfigurationError("Read-back differed from the plan. Check the pending action in Deployments.");
+            throw new ConfigurationError("Read-back differed from the plan. Check the pending action in Models.");
         if (pending.Siblings?.Count > 0) VerifySiblings(pending, await api.Inventory(token));
     }
 

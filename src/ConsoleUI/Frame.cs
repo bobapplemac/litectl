@@ -6,7 +6,7 @@ namespace Litectl.ConsoleUI;
 
 internal static partial class Frame
 {
-    private static readonly string[] Tabs = ["Deployments", "Models", "Providers", "Settings"];
+    private static readonly string[] Tabs = ["Models", "Catalog", "Providers", "Settings"];
     private const string Reset = "\x1b[0m";
     private const string Bold = "\x1b[1m";
     private const string Dim = "\x1b[2m";
@@ -40,7 +40,7 @@ internal static partial class Frame
         var header = margin + string.Join("   ", Tabs.Select((tab, i) => i == nav.Tab ? Bold + accent + "\x1b[4m" + tab + Reset : tab));
         string location = $"litectl {Program.Revision}";
         if (AnsiText.GetVisibleWidth(header, 4) + location.Length + 4 > columns)
-            header = margin + Bold + accent + Tabs[nav.Tab] + Reset + "    Tab / Shift+Tab";
+            header = margin + Bold + accent + Tabs[nav.Tab] + Reset + "    [Tab/Shift+Tab]";
         int gap = columns - 2 - AnsiText.GetVisibleWidth(header, 4) - location.Length;
         screen[0] = gap >= 1 ? header + new string(' ', gap) + Dim + Plain(location) + Reset : header;
 
@@ -58,7 +58,7 @@ internal static partial class Frame
             foreach (var line in Wrap(edit.Lines, width).Take(Math.Max(0, end - r - 3))) Line(r++, line);
             r++;
             screen[r] = margin + accent + "> " + EditLine(edit, width - 2) + Reset;
-            footer = "Left/Right move   Home/End   Del   Ctrl+U clear   Enter next   Esc cancel";
+            footer = "[←/→] Move  [Home/End] Jump  [Ctrl+U] Clear  [Enter] Next  [Esc] Cancel";
         }
         else
         {
@@ -66,8 +66,13 @@ internal static partial class Frame
             var view = current!;
             var choices = page.Filter(view);
             int n = choices.Length;
-            if (view.DeploymentRows)
-                Line(r++, $"{n} {(n == 1 ? "model" : "models")} · {choices.Count(c => c.Item!.Included)} included in sync", Dim);
+            if (view.List is { } list)
+            {
+                string summary = view.Selected == null ? $"{n} {(n == 1 ? "model" : "models")} · {choices.Count(c => c.Item!.Included)} included in sync"
+                    : $"{view.Selected.Count} selected · {n} visible";
+                Line(r++, $"{summary} · Sort by {list.SortLabel}", Dim);
+            }
+            else if (nav.AtRoot && nav.Tab == 0 && !page.Searching) r++;
             else if (nav.AtRoot || clipped || view.Crumb != null)
                 Line(r++, view.Title + (page.Searching ? $"   {n} results" : ""), Bold);
             else if (page.Searching) Line(r++, $"{n} results", Dim);
@@ -80,8 +85,8 @@ internal static partial class Frame
             nav.MaxScroll = Math.Max(0, body.Length - nav.BodyHeight);
             page.Scroll = Math.Clamp(page.Scroll, 0, nav.MaxScroll);
             foreach (string line in body.Skip(page.Scroll).Take(nav.BodyHeight)) Line(r++, line);
-            if (nav.MaxScroll > 0) Line(r, $"PgUp / PgDn   lines {page.Scroll + 1}-{page.Scroll + nav.BodyHeight} of {body.Length}", Dim);
-            var table = view.DeploymentRows ? new DeploymentTable(choices, page.Index, width, end - r - 1) : null;
+            if (nav.MaxScroll > 0) Line(r, $"[PgUp/PgDn] Lines {page.Scroll + 1}-{page.Scroll + nav.BodyHeight} of {body.Length}", Dim);
+            var table = view.List != null ? new DeploymentTable(choices, page.Index, width, end - r - 1, view.Selected) : null;
             if (table != null) Line(r, table.Header, Bold);
             r++;
             int extra = table?.ExpandSelection == true ? 1 : 0;
@@ -94,25 +99,25 @@ internal static partial class Frame
                 bool focus = page.Index == i + page.Top;
                 if (table != null)
                 {
-                    table.Draw(screen, r, choices[i + page.Top].Item!, focus, accent);
+                    table.Draw(screen, r, choices[i + page.Top], focus, accent);
                     r += table.Height + (focus ? extra : 0);
                     continue;
                 }
                 string number = page.Numbered(view, n) ? $"{(i + 1) % 10}  " : "";
                 Line(r++, (focus ? "> " : "  ") + number + choices[i + page.Top].Label, focus ? Bold + accent : choices[i + page.Top].Warning && accent != "" ? "\x1b[33m" : "");
             }
-            string shortcut = page.Numbered(view, n) ? (n == 10 ? "1–9,0   " : n == 1 ? "1   " : $"1–{n}   ") : "";
-            footer = page.Confirm ? "Up/Down select   Enter confirm   Esc cancel   Q quit"
-                : page.Searching ? "Type to filter   Enter open   Esc clear/back   Tab switch"
-                : nav.AtRoot ? shortcut + "Enter   / search   Tab / Shift+Tab   Esc confirm quit   Q quit"
-                : shortcut + "/ search   Enter open   Esc back   Tab switch   Q quit";
-            if (n == 0 && !page.Searching) footer = "Enter / Esc back   Q quit";
+            string shortcut = page.Numbered(view, n) ? (n == 10 ? "[1–9,0] " : n == 1 ? "[1] " : $"[1–{n}] ") : "";
+            footer = page.Confirm ? "[↑/↓] Select  [Enter] Confirm  [Esc] Cancel  [Q] Quit"
+                : page.Searching ? "Type to filter  [Enter] Open  [Esc] Clear/back  [Tab] Switch"
+                : nav.AtRoot ? shortcut + "[Enter] Open  [/] Search  [Tab] Switch  [Esc] Exit  [Q] Quit"
+                : shortcut + "[Enter] Open  [/] Search  [Esc] Back  [Tab] Switch  [Q] Quit";
+            if (n == 0 && !page.Searching) footer = "[Enter/Esc] Back  [Q] Quit";
             if (view.Hint != null && (!page.Searching || view.Apply != null)) footer = view.Hint;
             if (n > nav.Visible) footer = $"{page.Index + 1}/{n}   " + footer;
         }
 
         Line(rows - 2, busy ?? (nav.Notice.Length > 0 ? nav.Notice : status), accent);
-        Line(rows - 1, busy != null ? "Esc cancel" : footer, Dim);
+        Line(rows - 1, busy != null ? "[Esc] Cancel" : footer, Dim);
         if (nav.QuitPrompt)
         {
             int middle = rows / 2;
@@ -124,7 +129,7 @@ internal static partial class Frame
             string Button(string title, bool selected) => selected ? accent + Bold + "> " + title + Reset : "  " + title;
             screen[middle + 1] = pad + "|    " + Button("Cancel", !nav.QuitSelected)
                 + "     " + Button("Quit", nav.QuitSelected) + "     |";
-            Line(rows - 1, "Left/Right choose   Enter select   Esc cancel   Q quit", Dim);
+            Line(rows - 1, "[←/→] Choose  [Enter] Select  [Esc] Cancel  [Q] Quit", Dim);
         }
         return screen;
     }

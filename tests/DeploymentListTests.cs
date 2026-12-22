@@ -16,10 +16,10 @@ public class DeploymentListTests
         return new(gateway.Get(id), null, status, "");
     }
 
-    private static Navigation List(Binding[] rows, Action<string>? inspect = null)
+    private static Navigation List(Binding[] rows, Action<string>? inspect = null, Action<IReadOnlySet<string>>? preview = null)
     {
         var nav = new Navigation(new Page(() => new("Deployments", [])));
-        var list = new DeploymentList("All visible", () => rows, inspect ?? (_ => { }));
+        var list = new DeploymentList(nav, "All models", () => rows, inspect ?? (_ => { }), preview ?? (_ => { }));
         nav.Push(list.Content, results: true);
         return nav;
     }
@@ -120,5 +120,65 @@ public class DeploymentListTests
             Assert.True(AnsiText.GetVisibleWidth(line, 4) <= columns, line);
         });
         Assert.Contains(frame, l => l.Contains("Disabled"));
+    }
+
+    [Fact]
+    public void FiltersStayInPlaceAndSelectionPreviewsOnlyEligibleIdsAcrossFilters()
+    {
+        IReadOnlySet<string>? preview = null;
+        string? opened = null;
+        var nav = List([
+            Row("a", "one/lab/a", "Alpha"),
+            Row("b", "two/lab/b", "Bravo", blocked: true),
+            Row("c", "two/lab/c", "Charlie", SyncStatus.Excluded)
+        ], id => opened = id, ids => preview = ids);
+        var page = nav.Page;
+        Assert.Contains("[F3] Filter  [F4] Select", Draw(nav)[^1]);
+        nav.Handle(Key.TextKey("lab"));
+        nav.Handle(new(TerminalKey.F4));
+        nav.Handle(new(TerminalKey.Space));
+        nav.Handle(new(TerminalKey.F3));
+        nav.Handle(Key.TextKey("5"));
+        Assert.Same(page, nav.Page);
+        Assert.Equal("Disabled", page.Content().Title);
+        Assert.Contains(Draw(nav), l => l.Contains("1 selected · 1 visible"));
+        nav.Handle(Key.TextKey("\u0001"));
+        nav.Handle(new(TerminalKey.F2));
+        nav.Handle(new(TerminalKey.F3));
+        nav.Handle(Key.TextKey("1"));
+        var frame = Draw(nav);
+        Assert.Contains(frame, l => l.Contains("[x] Alpha"));
+        Assert.Contains(frame, l => l.Contains("[x] Bravo"));
+        Assert.Contains(frame, l => l.Contains("[-] Charlie"));
+        nav.Handle(Key.TextKey("\u0001"));
+        Assert.Empty(page.Content().Selected!);
+        nav.Handle(new(TerminalKey.Enter));
+        Assert.Null(preview);
+        nav.Handle(Key.TextKey("\u0001"));
+        nav.Handle(new(TerminalKey.Enter));
+        Assert.True(preview!.SetEquals(["a", "b"]));
+        Assert.Null(opened);
+        nav.Handle(new(TerminalKey.Escape));
+        Assert.Null(page.Content().Selected);
+        Assert.Equal("lab", page.Query);
+        Assert.Contains(Draw(nav), l => l.Contains("Sort by Model path"));
+        nav.Handle(new(TerminalKey.Enter));
+        Assert.Equal("b", opened);
+    }
+
+    [Fact]
+    public void SelectionCannotIncludeRowsThatBecomeExcluded()
+    {
+        Binding[] rows = [Row("a", "one/lab/a", "Alpha")];
+        var nav = List(rows, preview: _ => Assert.Fail());
+        nav.Handle(new(TerminalKey.F4));
+        nav.Handle(new(TerminalKey.Space));
+        rows[0] = rows[0] with { Status = SyncStatus.Excluded };
+        nav.Handle(new(TerminalKey.Enter));
+        Assert.Empty(nav.Page.Content().Selected!);
+        nav.Handle(new(TerminalKey.Space));
+        Assert.Contains("Only models", nav.Notice);
+        nav.Handle(new(TerminalKey.F4));
+        Assert.Null(nav.Page.Content().Selected);
     }
 }

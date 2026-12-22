@@ -6,7 +6,7 @@ namespace Litectl.ConsoleUI;
 internal sealed record Choice(string Id, string Label, Action Open, string? Keywords = null, bool Warning = false, DeploymentItem? Item = null);
 
 internal sealed record View(string Title, IEnumerable<Choice> Choices, IEnumerable<string>? Lines = null,
-    string? Hint = null, Action? Apply = null, string? Crumb = null, bool DeploymentRows = false,
+    string? Hint = null, Action? Apply = null, string? Crumb = null, DeploymentList? List = null,
     HashSet<string>? Selected = null);
 
 internal sealed class Page(Func<View> content, bool results = false, bool confirm = false)
@@ -170,7 +170,7 @@ internal sealed class Navigation(params Page[] roots)
     }
 
     public void Message(string title, params string[] lines) =>
-        Push(() => new(title, [], lines, "PgUp / PgDn scroll   Esc back   Q quit"));
+        Push(() => new(title, [], lines, "[PgUp/PgDn] Scroll  [Esc] Back  [Q] Quit"));
 
     public void Confirm(string title, string[] details, string action, Action accept, Choice? alternative = null)
     {
@@ -231,6 +231,17 @@ internal sealed class Navigation(params Page[] roots)
         }
 
         var page = Page;
+        var view = page.Content();
+        if (view.List is { } list)
+        {
+            if (key.Code == TerminalKey.F2) { list.Sort(); return; }
+            if (key.Code == TerminalKey.F3) { list.Filters(); return; }
+            if (key.Code == TerminalKey.F4 || key.Code == TerminalKey.Escape && view.Selected != null)
+            {
+                list.ToggleMode();
+                return;
+            }
+        }
         if (key.Code == TerminalKey.Escape)
         {
             if (page.EscapeClearsSearch)
@@ -251,13 +262,12 @@ internal sealed class Navigation(params Page[] roots)
             }
             return;
         }
-        var view = page.Content();
         if (view.Selected is { } selected && !key.Paste)
         {
             if (key.Code == TerminalKey.Enter) { view.Apply?.Invoke(); return; }
             if (key.Control && key.Text is "a" or "A" || key.Text == "\u0001")
             {
-                var matches = page.Filter(view);
+                var matches = page.Filter(view).Where(c => c.Item?.Included != false).ToArray();
                 bool clear = matches.All(c => selected.Contains(c.Id));
                 foreach (var row in matches)
                     if (clear) selected.Remove(row.Id);

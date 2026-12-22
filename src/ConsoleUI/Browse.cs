@@ -10,7 +10,7 @@ internal sealed partial class Tui
     private int? minimumContext;
     private decimal? maximumPrice;
 
-    private View Models() => new("Find a model",
+    private View Catalog() => new("Find a model",
         [
             new("all", "Search models", () => Search()),
             new("browse", "Browse catalogs", () => nav.Push(() => new("Browse catalogs",

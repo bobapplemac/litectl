@@ -5,7 +5,7 @@ namespace Litectl.ConsoleUI;
 
 internal sealed partial class Tui
 {
-    private const int DeploymentsTab = 0, ModelsTab = 1;
+    private const int ModelsTab = 0, CatalogTab = 1;
     private readonly HttpClient client;
     private readonly CancellationTokenSource lifetime = new();
     private readonly Channel<Action> events = Channel.CreateUnbounded<Action>();
@@ -33,7 +33,7 @@ internal sealed partial class Tui
     {
         settings = config;
         client = http;
-        nav = new(new(Deployments), new(Models), new(Providers), new(Preferences));
+        nav = new(new(Models), new(Catalog), new(Providers), new(Preferences));
     }
 
     private IEnumerable<KeyValuePair<string, SyncRecord>> Suspended() => state.Deployments.Where(p =>
@@ -48,7 +48,7 @@ internal sealed partial class Tui
         if (busy != null) return busy;
         if (gatewayError != null) return gatewayError;
         if (files.Errors.Count > 0) return files.Errors[0];
-        if (PendingCount > 0) return $"{PendingCount} pending · open Deployments to review";
+        if (PendingCount > 0) return $"{PendingCount} pending · open Models to review";
         if (update?.Latest is { } latest && Releases.Number(latest) > Releases.Number(Program.Revision))
             return $"litectl {latest} available · open Settings to update";
         if (loading > 0) return $"Refreshing {loading} source{(loading == 1 ? "" : "s")} · browsing available data";
@@ -76,7 +76,7 @@ internal sealed partial class Tui
             Reload(start: true);
             if (!settings.Configured)
             {
-                nav.Go(ModelsTab);
+                nav.Go(CatalogTab);
                 Welcome();
             }
             var input = Terminal.ReadEventAsync(lifetime.Token).AsTask();

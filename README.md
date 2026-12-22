@@ -28,11 +28,11 @@ A self-contained review binary needs no SDK. Put it in its own writable director
 
 | Key | Action |
 | --- | --- |
-| Tab / Shift+Tab | Switch between Deployments, Models, Providers and Settings |
+| Tab / Shift+Tab | Switch between Models, Catalog, Providers and Settings |
 | Up / Down / Enter | Move and open |
 | 1–9, 0 | Open a visible choice in a single-choice menu of up to ten items. 0 selects the tenth. |
 | / | Search a menu. In a results list just type, including digits and spaces. |
-| F2 in deployment lists | Cycle sorting by display name, model path and status |
+| F2 / F3 / F4 in View models | Sort, filter or select models for sync |
 | Space / Ctrl+A / Enter in batch selection | Toggle one row, toggle all matches, review the selection |
 | PgUp / PgDn | Scroll details or page through results |
 | Left / Right, Home / End | Move within a field. Backspace and Delete edit at the cursor. |
@@ -40,11 +40,13 @@ A self-contained review binary needs no SDK. Put it in its own writable director
 | Q | Quit immediately outside text entry and search |
 | Ctrl+C | Cancel active work or exit |
 
-Breadcrumbs below the tabs show your path, such as `Deployments > All visible > Ergo 1.0`. On narrow screens, `...` stands for earlier steps. Confirmations start on Cancel. Select the action and press Enter to approve it. Numeric shortcuts cannot confirm. Use a terminal of at least 80×24.
+Breadcrumbs below the tabs show your path, such as `Models > All models > Ergo 1.0`. On narrow screens, `...` stands for earlier steps. Confirmations start on Cancel. Select the action and press Enter to approve it. Numeric shortcuts cannot confirm. Use a terminal of at least 80×24.
 
 ## Everyday use
 
-With a gateway configured, litectl opens on **Deployments**. Press **1** to preview **Sync all configured models**. Review changes, select **Run sync** and press Enter. Opening the app never starts a sync.
+With a gateway configured, litectl opens on **Models**. Press **1** to preview **Sync all models**. Review changes, select **Run sync** and press Enter. Opening the app never starts a sync.
+
+Press **2** for **View models**. Type to search, press **F3** to filter by provider or status, or **F4** to select models for sync. Press **Enter** to preview your selection. Use **Catalog** to discover and add new models.
 
 Use [**Settings → Naming**](docs/OPERATIONS.md#naming-preferences) to set a preferred lab across providers, edit a model or review uncertain names.
 
@@ -54,7 +56,7 @@ Choose **Settings → Synchronization → Automatic sync** for hourly, six-hour,
 
 ## Before managing an existing gateway
 
-Read the [migration and operations guide](docs/OPERATIONS.md). Stop the old reconciler and review **Deployments → All visible deployments** before the next scheduled sync. Select any models you want to exclude. Back up settings and `data/` together. Exclusions are local. A fresh profile includes all eligible models. Review prices and limits in the dry run.
+Read the [migration and operations guide](docs/OPERATIONS.md). Stop the old reconciler and review **Models → View models** before the next scheduled sync. Select any models you want to exclude. Back up settings and `data/` together. Exclusions are local. A fresh profile includes all eligible models. Review prices and limits in the dry run.
 
 Under **Settings → Naming → Include lab in model path**, choose `openrouter/amazon/ergo-1.0` (default) or `openrouter/ergo-1.0`. Changing the setting online previews existing paths. Apply alias-only changes to all eligible deployments or a selection, save the setting alone, or cancel. Sync preserves existing paths. [OpenCode supplies the instance prefix](docs/OPERATIONS.md#multiple-litellm-instances).
 

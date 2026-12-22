@@ -42,9 +42,9 @@ internal sealed partial class Tui
             new("labs", $"Lab mappings   {state.LabMappings.Count}", Labs),
             new("models", $"Model overrides   {state.Decisions.Count(p => p.Value.IsOverride())}", Overrides),
             new("review", $"Needs review   {Reviews().Count()}", () => nav.Push(() =>
-                new("Needs review", Reviews().Append(new("bulk", "Review names in bulk", () => SelectDeployments(true))),
+                new("Needs review", Reviews().Append(new("bulk", "Review names in bulk", () => SelectNames())),
                     [!online ? "Connect to check deployed models." : Reviews().Any() ? "Select a name to review it."
-                        : "No issues found in available catalogs for included deployments."])))
+                        : "No issues found in available catalogs for included models."])))
         ], ["Use models.dev names unless a rule below applies."]));
 
     private void PathSettings() => nav.Push(() => new("Include lab in model path",
@@ -144,7 +144,7 @@ internal sealed partial class Tui
         else
         {
             var manager = Management();
-            Run("Checking affected deployments", ct => manager.Preview(requests, ct, rules), Show);
+            Run("Checking affected models", ct => manager.Preview(requests, ct, rules), Show);
         }
     }
 
@@ -158,7 +158,7 @@ internal sealed partial class Tui
                         .. RegisteredRows(pair.Key).Where(b => b.Included).Select(b => new Choice(b.Row.Id,
                             "Edit   " + b.Row.Alias, () => Preview(new(ActionKind.Rename, b.Row.Id)))),
                         new("reset", "Forget override", () => nav.Confirm("Forget this override?",
-                            ["Existing deployments keep their names until reviewed."], "Forget", () =>
+                            ["Existing models keep their names until reviewed."], "Forget", () =>
                                 SaveNaming(data =>
                                 {
                                     if (data.Decisions.GetValueOrDefault(pair.Key) != decision)

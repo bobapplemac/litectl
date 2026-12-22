@@ -12,7 +12,7 @@ internal sealed partial class Tui
                 .Select(c => new Choice(c.Name, c.Name + "   " + c.Adapter, () => Choose(c.Name)))
                 .Append(new("lookup", "Enter exact name", () => nav.Ask("Existing LiteLLM credential", name, Choose))),
             ["Search known credentials or press F2 to look up the exact name."],
-            "Type to filter   Enter select   F2 exact lookup   Esc back", () =>
+            "Type to filter  [Enter] Select  [F2] Exact lookup  [Esc] Back", () =>
             {
                 var query = nav.Page.Query.Trim();
                 nav.Ask("Existing LiteLLM credential", query == "" ? name : query, Choose);
@@ -23,7 +23,7 @@ internal sealed partial class Tui
                 selected => ReviewConnection(provider, selected, ConnectionAction.Create, parent), false,
                 "Enter accepts the name. Choose an unused name for a new credential.")));
         nav.Push(() => new(state.Connected(provider, credentials) ? "Change credential" : "Connect " + provider.DisplayName,
-            choices, ["Existing deployments keep their credentials. Keys are stored in LiteLLM."]));
+            choices, ["Existing models keep their credentials. Keys are stored in LiteLLM."]));
     }
 
     private void ReviewConnection(ProviderDefinition provider, string name, ConnectionAction action, Page parent)
@@ -48,9 +48,9 @@ internal sealed partial class Tui
                     [settings.Gateway, pause ? "Stop serving the listed enabled models for all clients, including sync exclusions."
                            : "Restore only models disabled by this pause. Other blocks are retained.",
                      pause ? "Pause sync and new registrations. Keep credentials." : "Resume sync and registrations. Keep exclusions.",
-                     "Only visible, recognized deployments are covered. Other routes may still serve.",
+                     "Only visible, recognized models are covered. Other routes may still serve.",
                      .. plan.Steps.Select(s => $"{s.Description}   {s.Alias}   {s.Id}"),
-                     .. plan.Steps.Any(s => s.Siblings.Length > 0) ? new[] { "Shared aliases can still route to other deployments." } : []],
+                     .. plan.Steps.Any(s => s.Siblings.Length > 0) ? new[] { "Shared aliases can still route to other models." } : []],
                     $"{verb} provider · {plan.Steps.Count(s => s.Change)} model changes", () => Apply(null));
                 return;
             }
@@ -69,15 +69,15 @@ internal sealed partial class Tui
             }
             string label = action switch
             {
-                ConnectionAction.Associate => "Use this name for new deployments",
+                ConnectionAction.Associate => "Use this name for new models",
                 ConnectionAction.Create => "Create credential",
                 ConnectionAction.Replace => "Update provider key",
                 _ => throw new ConfigurationError("Unsupported credential action.")
             };
             if (action is ConnectionAction.Associate or ConnectionAction.Create)
-                lines.Add("Supported deployments sync automatically unless excluded. Public aliases stay unchanged.");
+                lines.Add("Supported models sync automatically unless excluded. Public aliases stay unchanged.");
             if (action == ConnectionAction.Replace)
-                lines.Add("All uses of this credential will change, including excluded or hidden deployments.");
+                lines.Add("All uses of this credential will change, including excluded or hidden models.");
 
             nav.Confirm(label + "?", [.. lines], label, () =>
             {

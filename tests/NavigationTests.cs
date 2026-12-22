@@ -56,7 +56,7 @@ public class NavigationTests
         nav.Ask("Model name", "lab/model", _ => Assert.Fail());
         Assert.Equal(["Search", "Review", "Model name"], nav.Breadcrumbs());
         var trail = Frame.Render(nav, 80, 24, "blue")[1];
-        Assert.Contains("Deployments > Search > Review > ", trail);
+        Assert.Contains("Models > Search > Review > ", trail);
         Assert.Contains("Model name", trail);
         Assert.DoesNotContain("lab/model", trail);
         nav.Handle(new(TerminalKey.Escape));
@@ -81,7 +81,7 @@ public class NavigationTests
         nav.Push(() => new(new string('界', 40), []));
         nav.Message("Edit\u001btitle");
         var line = Frame.Render(nav, 36, 15, "cyan")[1];
-        Assert.Contains("Deployments > ... > ", line);
+        Assert.Contains("Models > ... > ", line);
         Assert.Contains("Edit title", line);
         Assert.True(XenoAtom.Ansi.AnsiText.GetVisibleWidth(line, 4) <= 34);
         nav.Back();

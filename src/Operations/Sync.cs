@@ -35,7 +35,7 @@ internal sealed partial class Manager
             }
             if (!visible.TryGetValue(id, out var binding))
             {
-                Failure(id, history?.Provider ?? "", "Missing or outside inventory visibility. Review in Deployments.", suspend: true);
+                Failure(id, history?.Provider ?? "", "Missing or outside inventory visibility. Review in Models.", suspend: true);
                 continue;
             }
             if (binding.Included) { included.Add(binding); continue; }
@@ -156,7 +156,7 @@ internal sealed partial class Manager
             var changes = Changes.Build(row, display, model);
             if (review || title == null)
                 changes = changes with { Notes = [.. changes.Notes, review
-                    ? "Identity changed. Review the name in Deployments. Public alias preserved."
+                    ? "Identity changed. Review the name in Models. Public alias preserved."
                     : "No confirmed title. Existing name and alias preserved."] };
 
             bool patch = changes.Delta.Length > 0;
