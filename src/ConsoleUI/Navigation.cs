@@ -3,10 +3,10 @@ using XenoAtom.Terminal;
 
 namespace Litectl.ConsoleUI;
 
-internal sealed record Choice(string Id, string Label, Action Open, string? Keywords = null, Action? Toggle = null, bool Warning = false);
+internal sealed record Choice(string Id, string Label, Action Open, string? Keywords = null, Action? Toggle = null, bool Warning = false, DeploymentItem? Item = null);
 
 internal sealed record View(string Title, IEnumerable<Choice> Choices, IEnumerable<string>? Lines = null,
-    string? Hint = null, Action? Apply = null, string? Crumb = null);
+    string? Hint = null, Action? Apply = null, string? Crumb = null, bool DeploymentRows = false);
 
 internal sealed class Page(Func<View> content, bool results = false, bool confirm = false)
 {

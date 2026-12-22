@@ -128,9 +128,8 @@ internal sealed partial class Tui
 
     private void ListDeployments(string label, Func<Binding, bool> filter)
     {
-        nav.Push(() => new(label, deployments.Where(filter).Select(b => new Choice(b.Row.Id,
-            $"{b.Status}   {(b.Row.Blocked == true ? "blocked   " : "")}{b.Row.Alias}",
-            () => Inspect(b.Row.Id), $"{b.Provider?.Id} {b.Row.Model} {b.Row.Id} {b.Row.Credential} {Deployment.Text(b.Row.Info, Metadata.DisplayNameField)}"))), results: true);
+        var list = new DeploymentList(label, () => deployments.Where(filter), Inspect);
+        nav.Push(list.Content, results: true);
     }
 
     private IEnumerable<string> DeploymentLines(Binding binding)

@@ -50,6 +50,12 @@ Open **Providers** to see connection status and deployment counts. **Connected**
 - **Resume provider** offers to enable only previously enabled routes litectl blocked for this pause. It retains pre-existing blocks. Changed or missing routes are skipped and their pause records released after confirmation. Check these manually. LiteLLM cannot distinguish another operator reapplying an identical block to the same row.
 - Changes are verified per deployment. An interrupted operation can leave some routes still serving while sync stays paused. Review pending actions under Deployments, then finish pausing or resume. Back up the local state to preserve the record of which deployments to restore. Earlier local-only disconnects never claim existing blocks.
 
+## Comparing deployment names
+
+Open **Deployments → All visible deployments** or a filtered list to compare the stored LiteLLM display name and public model path. Missing titles appear as `(no display name)`. The path is the LiteLLM alias, without the OpenCode instance prefix. Type to search either value. On narrow terminals the path appears below the title. A long row expands when highlighted.
+
+Press **F2** to cycle through display name (default), model path and status. The selection and search stay in place. Status sorting puts exceptions first. Ordinary included rows have no badge. The summary includes disabled models that still participate in metadata sync. Batch selection keeps its separate F2 review shortcut.
+
 ## Authoritative sync
 
 On a configured installation, press **1** on launch to preview **Sync all configured models**. This checks eligible deployments using fresh inventory, including those added outside litectl. Choose **Run sync** to apply verified changes or Esc to cancel. Use **Sync selected models** for a subset. Under **All visible deployments**, open a model for sync controls, **Technical details** for IDs and metadata, or **Manage deployment** for naming, availability and removal.

@@ -4,7 +4,7 @@ using XenoAtom.Ansi;
 
 namespace Litectl.ConsoleUI;
 
-internal static class Frame
+internal static partial class Frame
 {
     private static readonly string[] Tabs = ["Deployments", "Models", "Providers", "Settings"];
     private const string Reset = "\x1b[0m";
@@ -66,7 +66,9 @@ internal static class Frame
             var view = current!;
             var choices = page.Filter(view);
             int n = choices.Length;
-            if (nav.AtRoot || clipped || view.Crumb != null)
+            if (view.DeploymentRows)
+                Line(r++, $"{n} {(n == 1 ? "model" : "models")} · {choices.Count(c => c.Item!.Included)} included in sync", Dim);
+            else if (nav.AtRoot || clipped || view.Crumb != null)
                 Line(r++, view.Title + (page.Searching ? $"   {n} results" : ""), Bold);
             else if (page.Searching) Line(r++, $"{n} results", Dim);
             else r++;
@@ -79,14 +81,23 @@ internal static class Frame
             page.Scroll = Math.Clamp(page.Scroll, 0, nav.MaxScroll);
             foreach (string line in body.Skip(page.Scroll).Take(nav.BodyHeight)) Line(r++, line);
             if (nav.MaxScroll > 0) Line(r, $"PgUp / PgDn   lines {page.Scroll + 1}-{page.Scroll + nav.BodyHeight} of {body.Length}", Dim);
+            var table = view.DeploymentRows ? new DeploymentTable(choices, page.Index, width, end - r - 1) : null;
+            if (table != null) Line(r, table.Header, Bold);
             r++;
-            nav.Visible = Math.Max(1, end - r);
+            int extra = table?.ExpandSelection == true ? 1 : 0;
+            nav.Visible = Math.Max(1, (end - r - extra) / (table?.Height ?? 1));
             page.Top = Math.Clamp(page.Top, Math.Max(0, page.Index - nav.Visible + 1), page.Index);
             page.Top = Math.Min(page.Top, Math.Max(0, n - nav.Visible));
             if (n == 0 && page.Searching) Line(r, "No matches", Dim);
             for (int i = 0; i < nav.Visible && i + page.Top < n; i++)
             {
                 bool focus = page.Index == i + page.Top;
+                if (table != null)
+                {
+                    table.Draw(screen, r, choices[i + page.Top].Item!, focus, accent);
+                    r += table.Height + (focus ? extra : 0);
+                    continue;
+                }
                 string number = page.Searching || page.Confirm ? "" : i < 9 ? $"{i + 1}  " : "   ";
                 Line(r++, (focus ? "> " : "  ") + number + choices[i + page.Top].Label, focus ? Bold + accent : choices[i + page.Top].Warning && accent != "" ? "\x1b[33m" : "");
             }

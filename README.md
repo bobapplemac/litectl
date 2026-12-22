@@ -32,7 +32,8 @@ A self-contained review binary needs no SDK. Put it in its own writable director
 | Up / Down / Enter | Move and open |
 | 1–9 | Open a visible numbered choice |
 | / | Search a menu. In a results list just type, including digits and spaces. |
-| Space / F2 | Select rows and review a batch |
+| F2 in deployment lists | Cycle sorting by display name, model path and status |
+| Space / F2 in batch selection | Select rows and review a batch |
 | PgUp / PgDn | Scroll details or page through results |
 | Left / Right, Home / End | Move within a field. Backspace and Delete edit at the cursor. |
 | Esc | Clear a search, cancel an edit or go back. At a tab root, ask before quitting. |
