@@ -59,9 +59,9 @@ internal sealed partial class Tui
                     nav.Push(() => new("Connected to LiteLLM",
                         [
                             .. returnToOffering ? new[] { new Choice("return", "Return to selected offering", nav.Back) } : [],
-                            new("review", "Review deployments and sync", () => { nav.Back(); nav.Go(1); }),
+                            new("review", "Review deployments and sync", () => { nav.Back(); nav.Go(DeploymentsTab); nav.Root(); }),
                             new("cron", "Set up daily sync", Schedule),
-                            new("browse", "Browse models", nav.Root)
+                            new("browse", "Browse models", () => { nav.Back(); nav.Go(ModelsTab); nav.Root(); })
                         ],
                         [$"{count} deployments visible · supported providers sync by default",
                          "Review exclusions in Deployments before enabling cron.",

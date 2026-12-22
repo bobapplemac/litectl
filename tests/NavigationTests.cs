@@ -56,7 +56,7 @@ public class NavigationTests
         nav.Ask("Model name", "lab/model", _ => Assert.Fail());
         Assert.Equal(["Search", "Review", "Model name"], nav.Breadcrumbs());
         var trail = Frame.Render(nav, 80, 24, "blue")[1];
-        Assert.Contains("Models > Search > Review > ", trail);
+        Assert.Contains("Deployments > Search > Review > ", trail);
         Assert.Contains("Model name", trail);
         Assert.DoesNotContain("lab/model", trail);
         nav.Handle(new(TerminalKey.Escape));
@@ -77,7 +77,6 @@ public class NavigationTests
     public void NarrowBreadcrumbsPreserveRootAndCurrentAndSanitizeLabels()
     {
         var nav = Build();
-        nav.Go(1);
         nav.Push(() => new("All visible", []));
         nav.Push(() => new(new string('界', 40), []));
         nav.Message("Edit\u001btitle");

@@ -16,7 +16,7 @@ Running `litectl` opens the console. With no configured connection, guide the op
 
 ### Interaction contract
 
-- One focused full-screen view at a time. Persistent top tabs in order **Models**, **Deployments**, **Providers**, **Settings**. No permanent sidebars, split panes, persistent overlays or banner art.
+- One focused full-screen view at a time. Persistent top tabs in order **Deployments**, **Models**, **Providers**, **Settings**. No permanent sidebars, split panes, persistent overlays or banner art.
 - Tab and Shift+Tab move right and left between tabs, preserving each navigation stack. Up/down move the highlight. Enter opens the selection. Outside text entry, 1–9 activate visible numbered choices directly. A shortcut may open a confirmation but cannot approve it. Confirmations default to Cancel.
 - On catalog results, typing filters immediately. Slash opens search from a numbered menu. While searching, all printable characters including digits, Space and Q are text and Enter opens the highlighted result. Outside text entry, Space toggles multi-selection where offered and Q quits immediately from any menu, including the quit dialog. Keep Q literal in fields and search. During an active operation, allow safe cancellation.
 - Esc cancels an edit or clears active search before leaving a view. At a tab root, Esc opens a centered quit prompt with Cancel selected. Esc or Enter on Cancel returns to the same tab. Left/Right or Up/Down choose and Enter confirms. Show a single breadcrumb line below the tabs in submenus and editors. Dim ancestors, highlight the current screen and collapse intermediate levels with ... on narrow terminals. Keep queries and typed values out of the path.

@@ -5,6 +5,7 @@ namespace Litectl.ConsoleUI;
 
 internal sealed partial class Tui
 {
+    private const int DeploymentsTab = 0, ModelsTab = 1;
     private readonly HttpClient client;
     private readonly CancellationTokenSource lifetime = new();
     private readonly Channel<Action> events = Channel.CreateUnbounded<Action>();
@@ -32,7 +33,7 @@ internal sealed partial class Tui
     {
         settings = config;
         client = http;
-        nav = new(new(Models), new(Deployments), new(Providers), new(Preferences));
+        nav = new(new(Deployments), new(Models), new(Providers), new(Preferences));
     }
 
     private IEnumerable<KeyValuePair<string, SyncRecord>> Suspended() => state.Deployments.Where(p =>
@@ -73,8 +74,11 @@ internal sealed partial class Tui
         try
         {
             Reload(start: true);
-            if (!settings.Configured) Welcome();
-            else nav.Go(1);
+            if (!settings.Configured)
+            {
+                nav.Go(ModelsTab);
+                Welcome();
+            }
             var input = Terminal.ReadEventAsync(lifetime.Token).AsTask();
             var ready = events.Reader.WaitToReadAsync(lifetime.Token).AsTask();
             string[]? previous = null;

@@ -6,7 +6,7 @@ namespace Litectl.ConsoleUI;
 
 internal static class Frame
 {
-    private static readonly string[] Tabs = ["Models", "Deployments", "Providers", "Settings"];
+    private static readonly string[] Tabs = ["Deployments", "Models", "Providers", "Settings"];
     private const string Reset = "\x1b[0m";
     private const string Bold = "\x1b[1m";
     private const string Dim = "\x1b[2m";

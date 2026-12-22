@@ -28,7 +28,7 @@ A self-contained review binary needs no SDK. Put it in its own writable director
 
 | Key | Action |
 | --- | --- |
-| Tab / Shift+Tab | Switch between Models, Deployments, Providers and Settings |
+| Tab / Shift+Tab | Switch between Deployments, Models, Providers and Settings |
 | Up / Down / Enter | Move and open |
 | 1–9 | Open a visible numbered choice |
 | / | Search a menu. In a results list just type, including digits and spaces. |
