@@ -31,11 +31,7 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
           tests/prepare-installation.sh "$RUNNER_TEMP/fixtures"
-          docker build -t litectl-guest - <<'DOCKER'
-          FROM debian:13-slim
-          RUN apt-get update && apt-get install -y --no-install-recommends python3 libicu76 libstdc++6 zlib1g libssl3t64 util-linux sudo && \
-              useradd -m review && echo 'review ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/review
-          DOCKER
+          docker build -t litectl-guest - < tests/installation.Dockerfile
           for account in review root; do
             docker run --rm --network none -v "$RUNNER_TEMP/fixtures/${{ matrix.arch }}:/bundle:ro" \
               litectl-guest bash /bundle/scenario "$account"

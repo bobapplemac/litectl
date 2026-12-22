@@ -33,7 +33,7 @@ The test discovers commands from the CLI tree. Defaults and comments come from `
 
 ## Standalone development builds
 
-Cross-publish with the corresponding runtime packs. On the target use glibc Linux with the .NET 10 native prerequisites including ICU, OpenSSL, zlib and libstdc++. A writable home is needed for the single-file runtime's extraction cache. No target SDK or managed runtime installation is required. Alpine/musl and other architectures are outside this release.
+Cross-publish with the corresponding runtime packs. On the target use glibc Linux with the .NET 10 native prerequisites including OpenSSL, zlib and libstdc++. The executable uses invariant globalization. A writable home is needed for the single-file runtime's extraction cache. No target SDK or managed runtime installation is required. Alpine/musl and other architectures are outside this release.
 
 ```sh
 dotnet publish src/Litectl.csproj -c Release -r linux-x64 --self-contained true -o artifacts/x64
@@ -53,7 +53,7 @@ Release assets are `litectl-linux-x64`, `litectl-linux-arm64` and `SHA256SUMS`. 
 
 ## Bootstrap after publication
 
-Debian 13 users can install the prerequisites with `sudo apt install bash curl ca-certificates python3 coreutils util-linux sudo libicu76 libstdc++6 zlib1g`.
+Debian 13 users can install the prerequisites with `sudo apt install bash curl ca-certificates python3 coreutils util-linux sudo libssl3t64 libstdc++6 zlib1g`.
 
 The bootstrap depends on Bash, curl, Python 3 for release listing, coreutils, util-linux and, for regular accounts only, sudo for protected placement. Root installs require r3 or later. Running a script from a moving branch trusts that branch and GitHub transport. Use the following steps to inspect the script before running it.
 
@@ -73,4 +73,4 @@ Run `tests/prepare-installation.sh /path/to/new-directory` from a committed chec
 
 Use **only a disposable Linux guest** with a fresh filesystem, a non-root `review` account and the installation prerequisites. Mount or copy the output subdirectory for the guest architecture (`x64` or `arm64`) to `/bundle`. Run `bash /bundle/scenario review` as root with passwordless sudo available to the test account. Run `bash /bundle/scenario root` in a separate fresh guest. This runs [the installation smoke test](../tests/installation-smoke.sh) against the guest's actual `/opt` and `/usr/local/bin`. It checks invalid checksums and manifests, failed first installs and retries, permission boundaries, an upgrade, reinstall, downgrade refusal, post-activation rollback and preserved data. Discard the guest and bundles after testing. See [the compatibility report](COMPATIBILITY.md) for the environments tested.
 
-After publishing a stable release, run the **Check public installer** workflow on main. It downloads the public script and compares it with the checked-out installer before running it on fresh GitHub-hosted x64 and ARM64 runners. It checks the runtime account, installed revision and updater. This manual workflow never publishes a release.
+After publishing a stable release, run the **Check public installer** workflow on main. It downloads the public script and compares it with the checked-out installer before running it in fresh Debian containers on native GitHub-hosted x64 and ARM64 runners. It checks the runtime account, installed revision and updater. This manual workflow never publishes a release.
