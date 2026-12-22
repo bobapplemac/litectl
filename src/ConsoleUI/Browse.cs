@@ -86,7 +86,7 @@ internal sealed partial class Tui
         o.Dynamic == dynamic && (lab == null || o.Lab == lab) && (provider == null || o.Provider.Id == provider) && Eligible(o));
 
     private static string Keywords(Offering o) =>
-        string.Join(' ', [o.Name.Title, o.Route, o.Alias, o.Model.Title ?? "", .. o.Model.AliasIds, .. o.Model.AlternateIds]);
+        string.Join(' ', [o.Name.Title, o.Name.Id, o.Route, o.Alias, o.Model.Title ?? "", .. o.Model.AliasIds, .. o.Model.AlternateIds]);
 
     private void Search(string? lab = null, string? provider = null, bool dynamic = false)
     {
@@ -179,8 +179,8 @@ internal sealed partial class Tui
                 result.Data?.Id ?? "No verified reference", "Base   " + (result.Data?.Base ?? "unknown")))));
         choices.Insert(1, new("details", "Technical details", () => nav.Message("Technical details", OfferLines(o).ToArray())));
         return new(o.Name.Title, choices,
-            [o.Alias, $"{Registered(o)} · {Number(o, "max_input_tokens")?.ToString() ?? "?"} context tokens",
-             $"USD per million   input {Price(o)}   output {Price(o, "output_cost_per_token")}",
+            [o.Alias, $"{Registered(o)} · {o.Route}",
+             .. ModelSummary(field => o.Model.ConditionalPricing && Metadata.BasePricing.Contains(field) ? default : Fact(o, field)),
              .. o.ConfirmIdentity ? new[] { "Check name · " + o.Evidence } : []],
             Crumb: o.Provider.DisplayName + (o.Variants.Length == 0 ? "" : " · " + o.Label));
     });

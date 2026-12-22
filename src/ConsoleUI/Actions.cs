@@ -125,7 +125,8 @@ internal sealed partial class Tui
                         if (!ModelName.Valid(corrected, conflict.Title)) throw new ConfigurationError("Use lowercase lab/model.");
                         nav.Back();
                         Preview(preview.Intent with { Name = conflict with { Id = corrected } });
-                    })), new("cancel", "Cancel", nav.Back)], [preview.Problem!]));
+                    })), new("cancel", "Cancel", nav.Back)], [preview.Problem!,
+                        .. settings.IncludeLab ? Array.Empty<string>() : ["Lab names are hidden. Change the model component or include the lab under Settings > Naming."]]));
                 return;
             }
             if (preview.Plan is not { } plan)

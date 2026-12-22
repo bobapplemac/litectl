@@ -55,7 +55,8 @@ internal sealed record Offering(ProviderDefinition Provider, CatalogModel Model,
 {
     public string? SourceLab { get; init; }
     public string Key => Registry.Key(Provider.Id, Route);
-    public string Alias => Registry.Key(Provider.Id, Name.Id);
+    public bool IncludeLab { get; init; } = true;
+    public string Alias => Registry.Key(Provider.Id, IncludeLab || Dynamic ? Name.Id : Name.Id[(Name.Id.IndexOf('/') + 1)..]);
     public string Lab => Name.Id.Split('/')[0];
     public string Label => Variants.Length == 0 ? "Default" : string.Join(", ", Variants);
 }

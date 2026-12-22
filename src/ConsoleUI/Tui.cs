@@ -258,6 +258,6 @@ internal sealed partial class Tui
         var resolver = new Resolver(names.Data ?? Registry.Empty, catalogs.GetValueOrDefault("openrouter")?.Data);
         offers = catalogs.Where(p => p.Value.Data != null)
             .SelectMany(p => resolver.List(files.Providers[p.Key].Definition, p.Value.Data!))
-            .Select(state.Apply).OrderBy(x => x.Name.Title, StringComparer.OrdinalIgnoreCase).ToArray();
+            .Select(o => state.Apply(o) with { IncludeLab = settings.IncludeLab }).OrderBy(x => x.Name.Title, StringComparer.OrdinalIgnoreCase).ToArray();
     }
 }

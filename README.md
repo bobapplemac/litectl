@@ -56,6 +56,8 @@ Choose **Settings → Synchronization → Automatic sync** for hourly, six-hour,
 
 Read the [migration and operations guide](docs/OPERATIONS.md). Stop the old reconciler and review **Deployments → All visible deployments** before the next scheduled sync. Select any models you want to exclude. Back up settings and `data/` together. Exclusions are local. A fresh profile includes all eligible models. Review prices and limits in the dry run.
 
+Under **Settings → Naming → Include lab in model path**, choose `openrouter/amazon/ergo-1.0` (default) or `openrouter/ergo-1.0`. The setting applies to new deployments and approved renames. [OpenCode supplies the instance prefix](docs/OPERATIONS.md#multiple-litellm-instances).
+
 Under **Settings → Naming → Provider suffix**, choose **Every model** (default) or **Duplicate titles only**. A full sync updates client labels such as `Ergo 1.0 · OpenRouter` without changing routing IDs.
 
 **OpenCode and Paseo** · [Recommended OpenCode configuration](docs/OPERATIONS.md#recommended-opencode-2-configuration) · [Refresh stale model names after sync](docs/OPERATIONS.md#refresh-the-model-list-after-a-sync)

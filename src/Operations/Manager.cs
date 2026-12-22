@@ -150,7 +150,7 @@ internal sealed partial class Manager(Settings settings, ModelApi api)
             if (offer == null) throw new ConfigurationError("No eligible live offering for this exact route.");
             if (!offer.Synthetic) offer = offer with { Model = await api.Details(provider, offer.Model, token) };
             var candidate = offer;
-            offer = state.Apply(candidate);
+            offer = state.Apply(candidate) with { IncludeLab = settings.IncludeLab };
             if (intent.Name != null) offer = offer with { Name = intent.Name };
             if (!ModelName.Valid(offer.Name.Id, offer.Name.Title))
                 throw new ConfigurationError("Enter a lowercase lab/model and a nonempty display name.");

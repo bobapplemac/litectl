@@ -6,6 +6,10 @@ base_url = "http://localhost:4000"
 # Dedicated management key or a single environment reference. Keep this file private (0600).
 management_key = "${LITELLM_MANAGEMENT_KEY}"
 
+[naming]
+# Include the lab in new or explicitly renamed LiteLLM model paths. Sync preserves existing aliases.
+include_lab = true
+
 [sync]
 # Append the provider to LiteLLM display names. Choose always or duplicates.
 provider_suffix = "always"

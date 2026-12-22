@@ -176,6 +176,9 @@ internal sealed partial class Tui
         if (!binding.Included) info.Add(binding.Reason);
         if (binding.History?.Presence?.Absences > 0) info.Add($"Missing confirmations   {binding.History.Presence.Absences}");
         if (!row.CanRemove) info.Add("Read-only · remove at the configuration source.");
+        info.Add("Upstream    " + row.Model);
+        info.AddRange(ModelSummary(field => Changes.Current(row, field)));
+        if (binding.History?.LastVerified is { } verified) info.Add("Verified    " + Age(verified));
         return new(row.Alias, choices, info, Crumb: Deployment.Text(row.Info, Metadata.DisplayNameField) ?? row.Alias);
     });
 

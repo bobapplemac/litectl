@@ -27,6 +27,7 @@ A model release, provider route and LiteLLM deployment ID have different jobs. F
 
 **Settings → Naming** shows exceptions for this gateway. Routine matches stay out of the list.
 
+- **Include lab in model path** defaults to on. Turn it off (`include_lab = false` under `[naming]`) for aliases like `openrouter/ergo-1.0`. This leaves the upstream route, internal lab, title and variants intact. Dynamic routes keep their namespace. New deployments use the selected format. To update existing aliases, choose **Review existing model paths**, mark rows with Space and press F2. Check the full preview, including any metadata or billing changes, before confirming. Models from two labs can collide when shortened. Choose distinct model IDs or keep the lab enabled.
 - **Lab mappings** replace the lab in proposed aliases across providers. For example, map both `zhipuai` and `zai-org` to `z-ai`. New releases and variants inherit those rules. Titles and upstream requests stay intact. Map directly to the preferred lab. Chains and cycles are rejected.
 - **Model overrides** lists corrections for specific releases. Edit a deployed model here or choose **Manage deployment → Review name and alias** on its deployment. A correction can carry across providers for an unambiguous full canonical ID. Inferred matches stay specific to the route. Forgetting a correction leaves the current deployment untouched.
 - **Needs review** checks included deployments against the available catalogs for uncertain matches, disagreements and alias collisions. Choose **Review names in bulk** here to select models with Space and preview with F2.
@@ -142,6 +143,37 @@ After saving, restart the affected OpenCode process when it is safe to interrupt
 2. Run `opencode models --standalone` to warm discovery. A cold run may return before the background refresh finishes. The command lists IDs, so seeing a route here is expected.
 3. Open the OpenCode model selector. Verify the human title and the preserved `litellm/<provider>/<lab>/<model>` ID. If examining the server API, compare the resolved `name` and `id` under `/api/model`. A correct cache alone does not prove what the client displays.
 4. If a public alias actually changed, update client defaults and any allowlists. Verify context, effort choices, rates and tools before relying on them. See [client test results](COMPATIBILITY.md#opencode-display-names).
+
+### Multiple LiteLLM instances
+
+The key inside OpenCode’s `providers` object supplies the first path component. The `name` field controls the visible provider label. With the [external LiteLLM plugin](https://github.com/yuseferi/opencode-litellm#splitting-one-proxy-into-multiple-providers-includemodels--excludemodels), IDs beginning with `litellm-` are discovered automatically. For a custom ID such as `work`, set `litellm` to `true` in that provider’s `settings`.
+
+Keep the plugin configuration above. Give each gateway its own provider entry and inference key. Preserve the existing `litellm` ID if clients already reference it. This example illustrates two new IDs.
+
+```json
+{
+  "providers": {
+    "litellm-dev": {
+      "name": "Development",
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": {
+        "baseURL": "https://dev.example.org/v1",
+        "apiKey": "{env:LITELLM_DEV_API_KEY}"
+      }
+    },
+    "litellm-prod": {
+      "name": "Production",
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": {
+        "baseURL": "https://prod.example.org/v1",
+        "apiKey": "{env:LITELLM_PROD_API_KEY}"
+      }
+    }
+  }
+}
+```
+
+With labs enabled the development model ID is `litellm-dev/openrouter/amazon/ergo-1.0`. With a shortened LiteLLM alias it becomes `litellm-dev/openrouter/ergo-1.0`. Changing the OpenCode ID affects references on that client. Changing the LiteLLM alias affects all clients of the gateway.
 
 ### Refresh the model list after a sync
 

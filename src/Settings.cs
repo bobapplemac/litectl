@@ -18,6 +18,7 @@ internal sealed class Settings
     [
         new("litellm.base_url", "http://localhost:4000", "LiteLLM management URL. Use HTTPS or a trusted private endpoint."),
         new("litellm.management_key", "", "Dedicated management key or a single environment reference. Keep this file private (0600)."),
+        new("naming.include_lab", true, "Include the lab in new or explicitly renamed LiteLLM model paths. Sync preserves existing aliases."),
         new("sync.provider_suffix", "always", "Append the provider to LiteLLM display names. Choose always or duplicates."),
         new("sync.auto_disable_missing_models", true, "Disable only after confirmed absence in complete fresh catalogs."),
         new("sync.missing_model_confirmations", 2, "Consecutive qualifying absences before blocking.", 2, 100),
@@ -40,6 +41,7 @@ internal sealed class Settings
     public string Cache => Path.Combine(DirectoryPath, "cache", Scope);
     public string StateFile => Path.Combine(Data, Scope + ".json");
     public bool Configured => Get<string>("litellm.management_key").Length != 0;
+    public bool IncludeLab => Get<bool>("naming.include_lab");
     public string ProviderSuffix => Get<string>("sync.provider_suffix");
     public bool AutoDisable => Get<bool>("sync.auto_disable_missing_models");
     public int Threshold => Get<int>("sync.missing_model_confirmations");

@@ -38,6 +38,7 @@ internal sealed partial class Tui
                     new("duplicates", "Duplicate titles only", () => Change("sync.provider_suffix", "duplicates"))
                 ], ["Example   Ergo 1.0 · OpenRouter", "Applies to shared LiteLLM display names on the next sync.",
                     "Current   " + (settings.ProviderSuffix == "always" ? "Every model" : "Duplicate titles only")]))),
+            new("path", $"Include lab in model path   {OnOff(settings.IncludeLab)}", PathSettings),
             new("labs", $"Lab mappings   {state.LabMappings.Count}", Labs),
             new("models", $"Model overrides   {state.Decisions.Count(p => p.Value.IsOverride())}", Overrides),
             new("review", $"Needs review   {Reviews().Count()}", () => nav.Push(() =>
@@ -45,6 +46,19 @@ internal sealed partial class Tui
                     [!online ? "Connect to check deployed models." : Reviews().Any() ? "Select a name to review it."
                         : "No issues found in available catalogs for included deployments."])))
         ], ["Use models.dev names unless a rule below applies."]));
+
+    private void PathSettings() => nav.Push(() => new("Include lab in model path",
+        [
+            new("toggle", settings.IncludeLab ? "Omit lab from new paths" : "Include lab in new paths",
+                () => Change("naming.include_lab", !settings.IncludeLab)),
+            .. online ? new[] { new Choice("review", "Review existing model paths", () => SelectDeployments(true)) } : []
+        ],
+        [
+            "On    openrouter/amazon/ergo-1.0" + (settings.IncludeLab ? "   current" : ""),
+            "Off   openrouter/ergo-1.0" + (!settings.IncludeLab ? "   current" : ""),
+            "Only new models and approved renames use this setting.",
+            "Sync preserves paths. Renames can break client references."
+        ]));
 
     private void Labs() => nav.Push(() => new("Lab mappings",
         [
@@ -97,7 +111,7 @@ internal sealed partial class Tui
         if (!State.ValidLabs(rules)) throw new ConfigurationError("Use two different lab names. Mappings cannot form chains or cycles.");
         var parent = nav.Page;
         var label = source + "  →  " + (target ?? "original lab");
-        var requests = deployments.Where(b => b.Included && b.Row.Id != skipId && CurrentOffer(b) is { Dynamic: false } o &&
+        var requests = deployments.Where(b => settings.IncludeLab && b.Included && b.Row.Id != skipId && CurrentOffer(b) is { Dynamic: false } o &&
                 o.SourceLab == source && b.Row.Alias != Registry.Key(o.Provider.Id, (target ?? source) + o.Name.Id[o.Lab.Length..]))
             .Select(b => new Intent(ActionKind.Rename, b.Row.Id)).ToArray();
 
