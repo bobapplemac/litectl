@@ -80,15 +80,17 @@ internal sealed partial class ModelApi(HttpClient http, Settings settings, Func<
         return $"/model/{Uri.EscapeDataString(id)}/update";
     }
 
+    private static bool Fresh(HttpResponseMessage response) =>
+        response.StatusCode == HttpStatusCode.OK && response.Content.Headers.ContentRange is null
+        && response.Headers.Age.GetValueOrDefault() <= TimeSpan.Zero
+        && (!response.Headers.TryGetValues("Link", out var links) || !links.Any(value =>
+            value.Contains("next", StringComparison.OrdinalIgnoreCase)));
+
     public async Task<CatalogSnapshot> Catalog(ProviderDefinition provider, CancellationToken cancellation)
     {
         bool wholeResponse = false;
         JsonElement json = await Fetch(provider, null, cancellation, response =>
-            wholeResponse = response.StatusCode == HttpStatusCode.OK
-                && response.Content.Headers.ContentRange is null
-                && response.Headers.Age.GetValueOrDefault() <= TimeSpan.Zero
-                && (!response.Headers.TryGetValues("Link", out var links) || !links.Any(value =>
-                    value.Contains("next", StringComparison.OrdinalIgnoreCase))));
+            wholeResponse = Fresh(response));
         var result = Litectl.Catalog.Normalize(provider, json) with { FreshResponse = wholeResponse };
         if (result.ObservedIds.Count == 0)
             throw new ConfigurationError("The upstream catalog is empty.");
@@ -111,13 +113,15 @@ internal sealed partial class ModelApi(HttpClient http, Settings settings, Func<
         {
             try
             {
-                var endpoint = await Fetch(provider, model.Id, cancellation);
+                bool fresh = false;
+                var endpoint = await Fetch(provider, model.Id, cancellation, response => fresh = Fresh(response));
+                if (format == "openuncensored") model = OpenUncensored.Details(model, endpoint, fresh);
                 return EndpointPrices.Read(model, endpoint, format == "openrouter");
             }
             catch (Exception e) when (e is ApiError or ConfigurationError)
             {
                 cancellation.ThrowIfCancellationRequested();
-                return EndpointPrices.Unknown(model);
+                return EndpointPrices.Unknown(format == "openuncensored" ? OpenUncensored.Unverified(model) : model);
             }
         }
         JsonElement data = await Fetch(provider, model.Id, cancellation);
@@ -155,7 +159,7 @@ internal sealed partial class ModelApi(HttpClient http, Settings settings, Func<
     {
         var request = Request(provider, model);
         IReadOnlyDictionary<string, string> headers = request.Headers;
-        if (model is null && provider.Catalog.Completeness is not null)
+        if (model is null && provider.Catalog.Completeness is not null || provider.Diagnostics?.EndpointPricing == "openuncensored")
             headers = new Dictionary<string, string>(headers, StringComparer.OrdinalIgnoreCase) { ["Cache-Control"] = "no-cache" };
         return Send(new HttpMethod(request.Method), request.Url, headers, request.Body?.ToJsonString(),
             model is null ? "Upstream catalog request" : "Upstream model detail request", true, cancellation, inspect);

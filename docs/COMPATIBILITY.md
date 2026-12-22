@@ -93,3 +93,9 @@ The [OpenCode LiteLLM plugin](https://github.com/yuseferi/opencode-litellm) expo
 ### Authoritative parameter sync
 
 With `sync.expose_temperature` defaulting to false, the development sync replaced 13 lists. Eight lost the temperature flag, including two DeepSeek lists with additional inferred entries. Five OpenUncensored routes received explicit empty lists. After refresh, all 26 deployments matched the preview at `/v1/model/info` and none advertised temperature in OpenCode. Aliases, names, rates, limits, other client capabilities and reasoning variants matched the pre-sync snapshot. This supersedes the earlier merge behavior.
+
+### OpenUncensored backend discovery
+
+The [routing documentation](https://openuncensored.com/docs) describes preference for tool-capable hosts. The [Thinking variant](https://openuncensored.com/models/deepseek-v4.1-flash-1214-uncensored-thinking) documents reasoning, with no published effort enumeration in the backend details. Exact detail responses for all five development offerings advertised tools and streaming on at least one configured host.
+
+Both the provider listing and [Ergo details](https://api.openuncensored.com/v1/models/ergo-uncensored) reported unavailable with a single offline host. The first sync blocked that deployment and updated the other four. The second sync updated its capabilities while blocked. LiteLLM retained 26 administrative records. Its serving list and the refreshed OpenCode service showed the same 25 aliases. All four visible OpenUncensored models had tools enabled and no selectable effort variants. LiteLLM reported reasoning support with an empty effort list on the Thinking variant. A third preview found no changes. Recovery and manual enable after an outage are covered by offline tests. No live tool execution was needed for discovery verification.

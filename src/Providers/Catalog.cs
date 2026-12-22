@@ -8,6 +8,7 @@ internal sealed record CatalogModel(string Id, string[] AlternateIds, string[] A
     string? Replacement, bool ConditionalPricing, IReadOnlyDictionary<string, object> ModelInfo,
     IReadOnlyDictionary<string, object> Pricing, IReadOnlyList<string> Warnings)
 {
+    public bool? BackendAvailable { get; init; }
     public bool InvalidParameters { get; init; }
     public bool FreeRoute { get; init; }
     [System.Text.Json.Serialization.JsonIgnore]
@@ -134,6 +135,7 @@ internal static class Catalog
             Text(provider.Diagnostics?.RetirementPath), Text(provider.Diagnostics?.ReplacementPath),
             conditionalPricing, fields, pricing, warnings)
         {
+            BackendAvailable = provider.Diagnostics?.EndpointPricing == "openuncensored" ? OpenUncensored.Availability(row) : null,
             InvalidParameters = invalidParameters,
             FreeRoute = provider.Diagnostics?.ExpiryPath == "$.free_until" && id.EndsWith("-free", StringComparison.OrdinalIgnoreCase)
                 && Metadata.Read(row, "$.is_free").ValueKind == JsonValueKind.True

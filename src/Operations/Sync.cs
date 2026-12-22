@@ -151,7 +151,7 @@ internal sealed partial class Manager
         async Task<Outcome> Reconcile(SyncTarget target)
         {
             var (row, original, read, model, title, review) = target;
-            var availability = read.Check(original, row, settings);
+            var availability = read.Check(original, row, settings, model);
             var display = title == null ? null : titles.Format(title.Title, read.Manifest.Definition);
             var changes = availability.ShouldRemove || availability.ShouldBlock ? Changes.None : Changes.Build(row, display, model, settings.ExposeTemperature);
             if (!availability.ShouldRemove && (review || title == null))

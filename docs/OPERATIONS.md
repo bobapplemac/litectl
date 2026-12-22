@@ -131,6 +131,12 @@ Only the marked job for this executable and config is managed. A hand-written jo
 
 ## OpenCode discovery
 
+### OpenUncensored
+
+Tool requests prefer capable hosts. litectl advertises tools and tool choice when at least one configured host supports tools, and streaming when at least one supports streaming. An offline host retains its declared capabilities. The Thinking variant declares reasoning with no effort choices.
+
+When automatic disabling is on, the next sync blocks a route if both fresh catalog and detail responses mark it unavailable and all configured hosts are offline. Degraded hosts, failed requests and partial outages do not qualify. A block is independent of metadata changes, which resume on the next sync. Outages never trigger removal. When sync reports a return, use **Models → View models → Manage model → Enable**. Refresh client discovery after availability changes.
+
 ### Request parameters
 
 Under **Settings → Synchronization**, **Expose temperature** defaults to Off (`sync.expose_temperature = false`). Turning it on allows temperature only where the upstream advertises it and thinking is not mandatory. Run sync after changing the setting and refresh each client’s model list.

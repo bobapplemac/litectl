@@ -17,7 +17,7 @@ internal sealed record CatalogRead(Manifest Manifest, string Scope, CatalogSnaps
         return new(manifest, scope, catalog, warning);
     }
 
-    public Availability Check(SyncRecord history, Deployment row, Settings settings)
+    public Availability Check(SyncRecord history, Deployment row, Settings settings, CatalogModel? details = null)
     {
         var provider = Manifest.Definition;
         bool enabled = provider.Sync.AutoDisableMissingModels ?? settings.AutoDisable;
@@ -43,6 +43,20 @@ internal sealed record CatalogRead(Manifest Manifest, string Scope, CatalogSnaps
                     : !fresh ? "unverified response"
                     : row.Blocked == null ? "block status unknown" : null;
                 return new(history with { Presence = null }, skip == null ? reason : $"{reason} · {skip}", skip == null);
+            }
+            if (provider.Diagnostics?.EndpointPricing == "openuncensored")
+            {
+                bool confirmed = Catalog.FreshResponse && model != null && details?.Id == route
+                    && details.BackendAvailable != null && details.BackendAvailable == model.BackendAvailable;
+                if (confirmed && model!.BackendAvailable == false)
+                {
+                    string? skip = row.Blocked == true ? "already disabled" : !enabled ? "automatic disabling off"
+                        : row.Blocked == null ? "block status unknown" : null;
+                    const string reason = "All configured backends offline";
+                    return new(history with { Presence = null }, skip == null ? reason : $"{reason} · {skip}", skip == null);
+                }
+                if (!confirmed && (model?.BackendAvailable == false || history.AutoBlocked))
+                    return new(history, "Backend availability unverified", false);
             }
             bool returned = history.Presence?.Absences > 0 || history.AutoBlocked;
             var observed = enabled && eligible && Inconclusive == null ? new Presence(Scope, 0, DateTimeOffset.UtcNow)
