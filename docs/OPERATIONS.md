@@ -27,6 +27,10 @@ Confirm or correct uncertain matches in the preview. In **Edit lab, model and ti
 
 ## Authoritative sync
 
+The **Provider suffix** option in **Settings → Sync and display names** controls LiteLLM display names. In the TOML `[sync]` section, `provider_suffix = "always"` adds the provider to every resolved title, for example `Ergo 1.0 · OpenRouter`. Use `provider_suffix = "duplicates"` to label only repeated titles. Case and surrounding whitespace are ignored. Variant labels count, so `Ergo 1.0 (Free)` is distinct from `Ergo 1.0`.
+
+The comparison includes visible deployments outside the selection, including excluded rows. Only selected, eligible rows change. After adding or removing models or changing the setting, preview a full sync to see which other labels will change.
+
 Known provider fields replace manual edits and restore cleared values. Zero, false and empty effort lists are meaningful. Unknown or invalid values preserve current fields. The confirmed display name is restored, while ordinary sync leaves the public alias, route and credentials alone. Conditional prices, incompatible pricing schedules and expired offers are reported rather than extrapolated. Combined context is the advertised context window. `max_input_tokens` carries that number for discovery. Output limits go to `max_output_tokens` and legacy `max_tokens`. Actual enforcement depends on the gateway and backend.
 
 **Exclude from sync** and **Include in sync** update the local preference for that deployment ID. They leave LiteLLM unchanged and clear absence evidence. Inclusion takes effect at the next sync. **Disconnect** pauses a whole provider without changing its keys. Reconnecting resumes eligible routes and preserves individual exclusions. Credential updates show visible dependencies. Credential deletion remains gated because the pinned API cannot guarantee complete dependency coverage.

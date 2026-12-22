@@ -74,9 +74,9 @@ Use [models.dev catalog.json](https://models.dev/catalog.json) as the naming aut
 | Canonical ID | `deepseek/deepseek-v4.1-flash-1017` |
 | LiteLLM public alias | `openrouter/deepseek/deepseek-v4.1-flash-1017:floor` |
 | OpenCode identifier | `litellm/openrouter/deepseek/deepseek-v4.1-flash-1017:floor` |
-| Display name | DeepSeek V4.1 Flash 1017 (Floor) |
+| Display name | DeepSeek V4.1 Flash 1017 (Floor) · OpenRouter |
 
-The LiteLLM alias is `<provider>/<lab>/<full-model><variant-suffixes>`. The canonical ID already includes the lab. OpenCode supplies the configurable instance prefix. Never include it in the LiteLLM alias. Use the provider ID regardless of credential name. Set `model_info.display_name` to the shared canonical title with any distinct variant labels in parentheses. Do not prepend the provider or lab. Use the same field as the predecessor. Client display depends on how the active OpenCode provider reads this field. Check the resolved model name and ID separately. Document how to avoid two competing LiteLLM providers. Never rewrite aliases or edit a user's client configuration to compensate during sync.
+The LiteLLM alias is `<provider>/<lab>/<full-model><variant-suffixes>`. The canonical ID already includes the lab. OpenCode supplies the configurable instance prefix. Never include it in the LiteLLM alias. Use the provider ID regardless of credential name. Set `model_info.display_name` to the shared canonical title with any distinct variant labels in parentheses. Append ` · <provider display name>` after any variants when `sync.provider_suffix` is `"always"` (default). In `"duplicates"` mode append it only to repeated titles. Compare trimmed titles case-insensitively after stripping their own provider suffix, using proposed titles for the batch and existing display names for other visible deployments. Count excluded rows without modifying them. Keep the suffix out of canonical names and routing. Recompute on each full sync. Use the same field as the predecessor. Client display depends on how the active OpenCode provider reads this field. Check the resolved model name and ID separately. Document how to avoid two competing LiteLLM providers. Never rewrite aliases or edit a user's client configuration to compensate during sync.
 
 ### Resolution order and safeguards
 

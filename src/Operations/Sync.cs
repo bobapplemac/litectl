@@ -4,6 +4,9 @@ namespace Litectl;
 
 internal sealed partial class Manager
 {
+    private sealed record SyncTarget(Deployment Row, SyncRecord History, CatalogRead Read, CatalogModel? Model,
+        ModelName? Name, bool Review);
+
     public async Task<Outcome[]> Sync(bool dryRun, IReadOnlySet<string>? selection, CancellationToken token,
         Outcome[]? approved = null)
     {
@@ -50,6 +53,7 @@ internal sealed partial class Manager
 
         // Saved decisions can still be checked against provider evidence during a registry outage.
         names ??= new Resolver(Registry.Empty);
+        List<SyncTarget> ready = [];
         foreach (var group in included.GroupBy(b => b.Provider!.Id))
         {
             var manifest = Enabled(files, group.Key);
@@ -82,12 +86,23 @@ internal sealed partial class Manager
                     }
                     var history = binding.History ?? new SyncRecord(provider.Id, route, row.Credential,
                         Routes.Fingerprint(row), null, DateTimeOffset.UtcNow);
-                    results.Add(await Reconcile(row, history, read));
+                    ready.Add(await Resolve(row, history, read));
                 }
                 catch (Exception e) when (e is ConfigurationError or ApiError)
                 {
                     Failure(row.Id, group.Key, Problems.Describe(e));
                 }
+            }
+        }
+        var titles = new DisplayTitles(settings, visible.Values, ready.Where(t => t.Name != null)
+            .Select(t => (t.Row.Id, DisplayTitles.BaseTitle(t.Name!.Title, t.Read.Manifest.Definition))));
+        foreach (var target in ready)
+        {
+            token.ThrowIfCancellationRequested();
+            try { results.Add(await Reconcile(target)); }
+            catch (Exception e) when (e is ConfigurationError or ApiError)
+            {
+                Failure(target.Row.Id, target.History.Provider, Problems.Describe(e));
             }
         }
         state.LastSync = DateTimeOffset.UtcNow;
@@ -102,9 +117,8 @@ internal sealed partial class Manager
                     : history with { Status = message };
         }
 
-        async Task<Outcome> Reconcile(Deployment row, SyncRecord original, CatalogRead read)
+        async Task<SyncTarget> Resolve(Deployment row, SyncRecord original, CatalogRead read)
         {
-            var availability = read.Check(original, row, settings);
             var provider = read.Manifest.Definition;
             var model = read.Catalog.Exact(original.Route);
             if (model != null) model = await api.Details(provider, model, token);
@@ -123,7 +137,15 @@ internal sealed partial class Manager
                 if (title == null || title.Id == known.Name.Id && title.Title == known.Name.Title) title = known.Name;
                 else review = true;
             }
-            var changes = Changes.Build(row, title, model);
+            return new(row, original, read, model, title, review);
+        }
+
+        async Task<Outcome> Reconcile(SyncTarget target)
+        {
+            var (row, original, read, model, title, review) = target;
+            var availability = read.Check(original, row, settings);
+            var display = title == null ? null : titles.Format(title.Title, read.Manifest.Definition);
+            var changes = Changes.Build(row, display, model);
             if (review || title == null)
                 changes = changes with { Notes = [.. changes.Notes, review
                     ? "Identity changed. Review the name in Deployments. Public alias preserved."

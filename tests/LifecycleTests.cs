@@ -77,7 +77,7 @@ public class LifecycleTests : ManagerTests
         await Act(new(ActionKind.Rename, "a"));
         var row = Gateway.Get("a");
         Assert.Equal("openrouter/" + FakeGateway.Route, row.Alias);
-        Assert.Equal("DeepSeek V4.1 Flash 1017", Deployment.Text(row.Info, "display_name"));
+        Assert.Equal("DeepSeek V4.1 Flash 1017 · OpenRouter", Deployment.Text(row.Info, "display_name"));
         Assert.False(Deployment.Boolean(row.Info, "supports_vision"));
         Assert.Equal("keep", Deployment.Text(row.Info, "custom"));
         Assert.Equal("openrouter", row.Credential);

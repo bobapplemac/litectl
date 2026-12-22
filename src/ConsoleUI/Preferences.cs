@@ -91,7 +91,7 @@ internal sealed partial class Tui
                 else { offline = false; Reload(start: true); }
             }),
             new("schedule", "Schedule and cron status", Schedule),
-            new("sync", "Sync and automatic disabling", Policy),
+            new("sync", "Sync and display names", Policy),
             new("cache", "Catalog cache", CacheMenu),
             new("color", "Appearance", () => nav.Push(() => new("Accent color",
                 new[] { "cyan", "blue", "magenta", "green", "yellow", "white" }.Select(color =>
@@ -103,9 +103,16 @@ internal sealed partial class Tui
 
     private void Policy()
     {
-        nav.Push(() => new("Automatic disabling",
+        nav.Push(() => new("Sync settings",
             [
-                new("enable", settings.AutoDisable ? "Turn global policy off" : "Turn global policy on",
+                new("suffix", "Provider suffix   " + (settings.ProviderSuffix == "always" ? "Every model" : "Duplicate titles only"),
+                    () => nav.Push(() => new("Provider suffix",
+                    [
+                        new("always", "Every model (default)", () => Change("sync.provider_suffix", "always")),
+                        new("duplicates", "Duplicate titles only", () => Change("sync.provider_suffix", "duplicates"))
+                    ], ["Example   Ergo 1.0 · OpenRouter", "Applies to shared LiteLLM display names on the next sync.",
+                        "Current   " + (settings.ProviderSuffix == "always" ? "Every model" : "Duplicate titles only")]))),
+                new("enable", settings.AutoDisable ? "Turn automatic disabling off" : "Turn automatic disabling on",
                     () => Change("sync.auto_disable_missing_models", !settings.AutoDisable)),
                 new("threshold", $"Confirmations   {settings.Threshold}", () => Number("sync.missing_model_confirmations", "Confirmations (2–100)"))
             ],

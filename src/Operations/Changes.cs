@@ -15,10 +15,10 @@ internal sealed record Changes(Dictionary<string, JsonElement> Desired, FieldCha
     public static JsonElement Current(Deployment row, string field) =>
         Value(Metadata.BasePricing.Contains(field) ? row.Parameters : row.Info, field);
 
-    public static Changes Build(Deployment? row, ModelName? name, CatalogModel? exact)
+    public static Changes Build(Deployment? row, string? displayName, CatalogModel? exact)
     {
         var desired = new Dictionary<string, JsonElement>();
-        if (name != null) desired[Metadata.DisplayNameField] = JsonSerializer.SerializeToElement(name.Title);
+        if (displayName != null) desired[Metadata.DisplayNameField] = JsonSerializer.SerializeToElement(displayName);
         var notes = exact?.Warnings.ToList() ?? ["No exact published metadata. Limits and prices stay unchanged."];
         if (exact != null)
         {

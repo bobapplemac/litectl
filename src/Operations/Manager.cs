@@ -77,7 +77,17 @@ internal sealed partial class Manager(Settings settings, ModelApi api)
         }
         var collisions = results.Where(x => x.Plan?.Offer != null).GroupBy(x => x.Plan!.Alias, StringComparer.OrdinalIgnoreCase)
             .Where(g => g.Count() > 1).SelectMany(g => g).ToHashSet();
-        return results.Select(p => collisions.Contains(p) ? p with { Plan = null, Problem = "Alias collision within the selection." } : p).ToArray();
+        var valid = results.Where(p => p.Plan?.Offer != null && !collisions.Contains(p)).Select(p => p.Plan!).ToArray();
+        var titles = new DisplayTitles(settings, rows.Select(routes.Bind),
+            valid.Select(p => (p.Id, DisplayTitles.BaseTitle(p.Offer!.Name.Title, p.Offer.Provider))));
+        return results.Select(p =>
+        {
+            if (collisions.Contains(p)) return p with { Plan = null, Problem = "Alias collision within the selection." };
+            if (p.Plan is not { Offer: { } offer } plan) return p;
+            var changes = Changes.Build(plan.Kind == ActionKind.Add ? null : plan.Row,
+                titles.Format(offer.Name.Title, offer.Provider), offer.Synthetic ? null : offer.Model);
+            return p with { Plan = plan with { Changes = changes } };
+        }).ToArray();
 
         async Task<Preview> Prepare(Intent intent)
         {
@@ -156,8 +166,7 @@ internal sealed partial class Manager(Settings settings, ModelApi api)
                 throw new ConfigurationError($"Public alias {offer.Alias} is in use. Choose a different offering or correct the identity.");
             var history = binding?.History is { } current ? current with { Name = offer.Name }
                 : new SyncRecord(provider.Id, route, row.Credential, Routes.Fingerprint(row), offer.Name, default);
-            var changes = Changes.Build(add ? null : row, offer.Name, offer.Synthetic ? null : offer.Model);
-            return new(intent, new(intent, row, history, offer.Alias, changes, Routes.Siblings(rows, row), api.CatalogScope(manifest), decision, offer));
+            return new(intent, new(intent, row, history, offer.Alias, Changes.None, Routes.Siblings(rows, row), api.CatalogScope(manifest), decision, offer));
         }
     }
 }

@@ -45,7 +45,7 @@ internal sealed partial class Tui
         foreach (var sibling in plan.Siblings) yield return $"Sibling retained   {sibling.Id} · {sibling.Model}";
         if (plan.Offer is { } offer)
         {
-            yield return $"Display   {offer.Name.Title}";
+            yield return "Display   " + plan.Changes.Desired[Metadata.DisplayNameField].GetString();
             yield return $"{(offer.ConfirmIdentity ? "Review identity" : "Identity")}   {offer.Evidence}";
             if (offer.Suggested != null) yield return $"Latest candidate   {offer.Suggested.Id} · {offer.Suggested.Title}";
             foreach (var note in plan.Changes.Notes) yield return note;
@@ -105,7 +105,7 @@ internal sealed partial class Tui
                 Preview(plan.Intent with { Name = name });
             }
             void Edit() => nav.Ask("Canonical ID including variants", offer.Name.Id, id =>
-                nav.Ask("Display name including variant labels", offer.Name.Title, title =>
+                nav.Ask("Title with variants (provider added automatically)", offer.Name.Title, title =>
                     Revise(new(id.Trim().ToLowerInvariant(), title.Trim(), true))), false, "Use lowercase lab/model. Preserve dates and variant suffixes.");
             void Select() => nav.Push(() => new("Choose a canonical model", (names.Data?.Models ?? [])
                 .OrderBy(m => m.Title).Select(m => new Choice(m.Id, $"{m.Title}   {m.Id}", () =>

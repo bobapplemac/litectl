@@ -147,13 +147,13 @@ public class DiscoveryTests : Temporary
         gateway.Info("test")["input_cost_per_token"] = 0;
         var row = gateway.Get("test");
         var model = Catalog.Normalize(Manifest.Definition, JsonSerializer.SerializeToElement(new { data = gateway.Models })).Models[0];
-        var plan = Changes.Build(row, new(FakeGateway.Route, "Title"), model);
+        var plan = Changes.Build(row, "Title", model);
         Assert.Contains(plan.Delta, x => x.Field == "supports_vision" && !x.After.GetBoolean());
         Assert.Contains(plan.Delta, x => x.Field == "reasoning_effort_levels" && x.After.GetArrayLength() == 0);
         Assert.Contains(plan.Delta, x => x.Field == "input_cost_per_token" && x.After.GetDecimal() == 0);
-        var synthetic = Changes.Build(row, new(FakeGateway.Route + ":floor", "Title (Floor)"), null);
+        var synthetic = Changes.Build(row, "Title (Floor)", null);
         Assert.Equal("display_name", Assert.Single(synthetic.Delta).Field);
-        Assert.DoesNotContain(Changes.Build(row, new(FakeGateway.Route, "Title"), model with { Expiry = "2001-01-01" }).Delta, x => x.Billing);
+        Assert.DoesNotContain(Changes.Build(row, "Title", model with { Expiry = "2001-01-01" }).Delta, x => x.Billing);
         Assert.True(Changes.Equal(JsonSerializer.SerializeToElement(new[] { "low", "max" }),
             JsonSerializer.SerializeToElement(new[] { "max", "low" }), "reasoning_effort_levels"));
     }

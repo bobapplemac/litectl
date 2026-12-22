@@ -22,7 +22,7 @@ public class AutomaticSyncTests : ManagerTests
         var applied = Assert.Single(await Manager.Sync(false, null, default, [preview]));
         Assert.True(applied.Success, applied.Result);
         Assert.Equal("My existing alias", Gateway.Get("gui").Alias);
-        Assert.Equal("DeepSeek V4.1 Flash 1017", Deployment.Text(Gateway.Get("gui").Info, "display_name"));
+        Assert.Equal("DeepSeek V4.1 Flash 1017 · OpenRouter", Deployment.Text(Gateway.Get("gui").Info, "display_name"));
         Assert.Single(State.Load(Config).Deployments);
         Assert.NotNull(Bind("gui").History?.Presence);
         Assert.Equal("PATCH /model/gui/update", Assert.Single(Gateway.Writes));
@@ -242,7 +242,7 @@ public class AutomaticSyncTests : ManagerTests
         Assert.True(result.Success, result.Result);
         var change = Assert.Single(result.Changes!);
         Assert.Equal("display_name", change.Field);
-        Assert.Equal("DeepSeek V4.1 Flash 1017 (Floor)", change.After.GetString());
+        Assert.Equal("DeepSeek V4.1 Flash 1017 (Floor) · OpenRouter", change.After.GetString());
         Assert.Equal("Discount", Gateway.Get("a").Alias);
         Assert.Null(Bind("a").History!.Presence);
     }
@@ -261,7 +261,7 @@ public class AutomaticSyncTests : ManagerTests
         await Manager.SetSync(Bind("a"), true, default);
         var result = Assert.Single(await Manager.Sync(false, null, default));
         Assert.True(result.Success, result.Result);
-        Assert.Equal("Edited title", Deployment.Text(Gateway.Get("a").Info, "display_name"));
+        Assert.Equal("Edited title · OpenRouter", Deployment.Text(Gateway.Get("a").Info, "display_name"));
     }
 
     [Fact]

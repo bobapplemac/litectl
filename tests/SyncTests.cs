@@ -30,7 +30,7 @@ public class SyncTests : ManagerTests
         Assert.Single(Gateway.Writes);
         var row = Gateway.Get("a");
         Assert.Equal("Manual rename", row.Alias);
-        Assert.Equal("DeepSeek V4.1 Flash 1017", Deployment.Text(row.Info, "display_name"));
+        Assert.Equal("DeepSeek V4.1 Flash 1017 · OpenRouter", Deployment.Text(row.Info, "display_name"));
         Assert.False(Deployment.Boolean(row.Info, "supports_vision"));
         Assert.True(Deployment.Boolean(row.Info, "supports_response_schema"));
         Assert.Equal(8192, row.Info.GetProperty("max_input_tokens").GetInt32());
@@ -161,7 +161,7 @@ public class SyncTests : ManagerTests
         Assert.Equal("Changed by registry", review.Offer?.Suggested?.Title);
         Assert.Equal(accepted.Title, review.History!.Name!.Title);
         await Act(new(ActionKind.Rename, "a", Name: review.Offer!.Suggested));
-        Assert.Equal("Changed by registry", Gateway.Info("a")["display_name"]!.GetValue<string>());
+        Assert.Equal("Changed by registry · OpenRouter", Gateway.Info("a")["display_name"]!.GetValue<string>());
     }
 
     [Fact]

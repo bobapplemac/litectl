@@ -7,6 +7,8 @@ base_url = "http://localhost:4000"
 management_key = "${LITELLM_MANAGEMENT_KEY}"
 
 [sync]
+# Append the provider to LiteLLM display names. Choose always or duplicates.
+provider_suffix = "always"
 # Disable only after confirmed absence in complete fresh catalogs.
 auto_disable_missing_models = true
 # Consecutive qualifying absences before blocking. Range 2–100.

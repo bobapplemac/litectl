@@ -45,6 +45,8 @@ Breadcrumbs below the tabs show your path, such as `Deployments > All visible > 
 
 Read the [migration and operations guide](docs/OPERATIONS.md). Stop the old reconciler and review **Deployments → All visible deployments** before the next scheduled sync. Select any models you want to exclude. Back up settings and `data/` together. Exclusions are local. A fresh profile includes all eligible models. Review prices and limits in the dry run.
 
+Under **Settings → Sync and display names → Provider suffix**, choose **Every model** (default) or **Duplicate titles only**. A full sync updates client labels such as `Ergo 1.0 · OpenRouter` without changing routing IDs.
+
 **Seeing routing IDs instead of display names in OpenCode or Paseo?** Check for competing LiteLLM providers using the [OpenCode discovery guide](docs/OPERATIONS.md#opencode-discovery).
 
 ```sh
