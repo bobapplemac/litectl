@@ -1229,6 +1229,17 @@
         "aimlChatSchema": {
           "type": "boolean",
           "default": false
+        },
+        "reasoningToggleIds": {
+          "type": [
+            "array"
+          ],
+          "items": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
         }
       },
       "additionalProperties": false

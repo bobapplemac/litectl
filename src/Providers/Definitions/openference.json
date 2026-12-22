@@ -89,6 +89,13 @@
     }
   },
   "diagnostics": {
+    "reasoningToggleIds": [
+      "DeepSeek-V4.1-Flash-1214",
+      "DeepSeek-V4.1-Flash-1214-Free",
+      "DeepSeek-V4.1-Flash-1214-Uncensored",
+      "Qwen4-35B-A3B-Uncensored",
+      "Qwen4-35B-A3B-Uncensored-Free"
+    ],
     "expiryPath": "$.free_until",
     "retirementPath": "$.retires_on",
     "replacementPath": "$.replaced_by"

@@ -93,6 +93,20 @@ internal static class Catalog
             }
         }
 
+        if (provider.Diagnostics?.ReasoningToggleIds is { } toggles)
+        {
+            // Openference lists intensity separately from its documented off switch.
+            var reasoning = Deployment.Value(row, "reasoning");
+            var control = Deployment.Text(reasoning, "control");
+            if (control == "always_on" || fields.GetValueOrDefault("supports_reasoning") is false)
+                fields["reasoning_effort_levels"] = Array.Empty<string>();
+            else if (!invalidParameters && control == "effort" && Deployment.Boolean(reasoning, "supported") == true
+                && fields.GetValueOrDefault("thinking_always_on") is not true
+                && fields.GetValueOrDefault("reasoning_effort_levels") is string[] { Length: > 0 } levels
+                && toggles.Contains(id, StringComparer.Ordinal) && !levels.Contains("none")
+                && reasoning.EnumerateObject().All(p => p.Name is "supported" or "control" or "supported_efforts"))
+                fields["reasoning_effort_levels"] = new[] { "none" }.Concat(levels).ToArray();
+        }
         SupportedParameters.Normalize(fields);
         string[] alternate = provider.Matching?.AlternateIdPaths?.Select(p => Metadata.Read(row, p))
             .Where(v => v.ValueKind == JsonValueKind.String).Select(v => v.GetString()!)

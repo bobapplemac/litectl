@@ -79,7 +79,7 @@ public class CatalogTests : Temporary
         Assert.Equal("openference/alibaba/qwen4-35b-a3b-uncensored-free", qwen.Alias);
         Assert.Equal("Qwen4 35B-A3B (Uncensored, Free)", qwen.Name.Title);
         Assert.Equal(0m, qwen.Model.Pricing["input_cost_per_token"]);
-        Assert.Equal(["max","high","low"], Assert.IsType<string[]>(qwen.Model.ModelInfo["reasoning_effort_levels"]));
+        Assert.Equal(["none","max","high","low"], Assert.IsType<string[]>(qwen.Model.ModelInfo["reasoning_effort_levels"]));
         var paid = offers.Single(x => x.Route == "DeepSeek-V4.1-Flash-1017");
         Assert.Contains("off_peak_pricing", paid.Model.ModelInfo);
         Assert.Equal("deepseek/deepseek-v4.1-flash-1017", paid.Name.Id);

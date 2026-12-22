@@ -39,7 +39,7 @@ internal sealed record SyncDefinition(bool Enabled = true, bool? AutoDisableMiss
 internal sealed record MatchingDefinition(string[]? AlternateIdPaths = null, string? AliasIdsPath = null);
 internal sealed record DiagnosticDefinition(string? ExpiryPath = null, string? ConditionalPricingPath = null,
     string? RetirementPath = null, string? ReplacementPath = null, string? EndpointPricing = null, string? TokenUnitsPath = null,
-    bool AimlChatSchema = false);
+    bool AimlChatSchema = false, string[]? ReasoningToggleIds = null);
 internal sealed record MappingRule(string? Path = null, string[]? Coalesce = null,
     string? Type = null, string? Contains = null, bool? Exists = null,
     Dictionary<string, JsonElement>? EnumMap = null, decimal? Multiply = null, decimal? Divide = null,
@@ -201,6 +201,10 @@ internal static partial class ProviderManifest
         Require(d.Matching?.AliasIdsPath is not { } aliasPath || IsPath(aliasPath), "Invalid matching.aliasIdsPath.");
         if (d.Diagnostics is { } diagnostics)
         {
+            if (diagnostics.ReasoningToggleIds is { } ids)
+                Require(ids.All(Deployment.ValidIdentity)
+                    && ids.Distinct(StringComparer.Ordinal).Count() == ids.Length,
+                    "Reasoning toggles require unique exact model IDs.");
             Require(!diagnostics.AimlChatSchema || d.ModelDetails == null && d.Id == "aimlapi"
                 && new Uri(d.Catalog.Url).GetLeftPart(UriPartial.Authority) == "https://api.aimlapi.com",
                 "AI/ML API chat schemas require its public API origin and no other detail endpoint.");
