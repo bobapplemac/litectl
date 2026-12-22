@@ -58,7 +58,10 @@ internal static class ProviderSchema
                         If(new JsonObject { ["not"] = Value("type", "none") }, Required("source")));
                 }
                 if (type == typeof(DiagnosticDefinition))
+                {
                     properties["endpointPricing"]!["enum"] = Array(null, "openrouter", "openuncensored");
+                    properties["tokenUnitsPath"] = PathSchema();
+                }
                 if (type == typeof(SyncDefinition))
                 {
                     properties["missingModelConfirmations"]!["minimum"] = 1;

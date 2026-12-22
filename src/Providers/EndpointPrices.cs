@@ -18,7 +18,7 @@ internal static class EndpointPrices
     public static CatalogModel Unknown(CatalogModel model) => model with
     {
         ConditionalPricing = true, Pricing = new Dictionary<string, object>(),
-        Warnings = [.. model.Warnings, "Pricing unavailable · incomplete endpoint rates"]
+        Warnings = [.. model.Warnings, "Pricing unavailable · incomplete published rates"]
     };
 
     public static CatalogModel Read(CatalogModel model, JsonElement source, bool router)

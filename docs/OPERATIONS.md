@@ -73,7 +73,13 @@ The comparison includes visible deployments outside the selection, including exc
 
 Known provider fields replace manual edits and restore cleared values. Zero, false and empty effort lists are meaningful. Unknown or invalid values preserve current fields. The confirmed display name is restored, while ordinary sync leaves the public alias, route and credentials alone. Unknown prices never imply free service. Combined context is the advertised context window. `max_input_tokens` carries that number for discovery. Output limits go to `max_output_tokens` and legacy `max_tokens`. Actual enforcement depends on the gateway and backend.
 
+### Credential labels
+
+In LiteLLM use AI/ML API and OpenRouter for their native credentials. For Openference and OpenUncensored choose **OpenAI-Compatible Chat Completions** when adding credentials manually. Keep the credential names `openference` and `openuncensored`. Their litectl routes use `custom_openai` and each provider’s own API base. Existing working credentials can stay as they are.
+
 ### Prices and notices
+
+AI/ML API estimates include scheduled and tiered text rates. Reasoning counts toward output. Separate tool calls, batch rates and non-text charges are outside the estimate. Provider-reported billing can differ from the listed fallback.
 
 Sync shows changed fields, failures, disables and permanent removals first. Select **Review pricing**, **Review expirations** or **Review notices** when present. Enter opens the selected row. Esc returns to the same preview.
 

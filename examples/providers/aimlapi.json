@@ -4,7 +4,7 @@
   "displayName": "AI/ML API",
   "enabled": true,
   "catalog": {
-    "url": "https://api.aimlapi.com/v1/models?type=openai%2Fchat-completions\u0026include=modalities,capabilities",
+    "url": "https://api.aimlapi.com/v1/models?type=openai%2Fchat-completions\u0026include=modalities,capabilities,pricing",
     "method": "GET",
     "modelsPath": "$.data",
     "modelIdPath": "$.id",
@@ -63,6 +63,9 @@
   },
   "matching": {
     "aliasIdsPath": "$.aliases"
+  },
+  "diagnostics": {
+    "tokenUnitsPath": "$.pricing"
   },
   "identity": {
     "titlePath": "$.info.name",

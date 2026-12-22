@@ -69,3 +69,7 @@ In a disposable isolated LiteLLM 1.112.2 and PostgreSQL 16.11 lab, a temporary a
 Public [OpenRouter endpoint data](https://openrouter.ai/api/v1/models/deepseek/deepseek-v4.1-flash-1214/endpoints) exposed per-token prices and overrides across 66 endpoints for the sampled route. The highest input and output were $0.90 and $3.65 per million tokens. [OpenUncensored model detail](https://api.openuncensored.com/v1/models/deepseek-v4.1-flash-1214-uncensored) exposed seven providers and maxima of $0.40 and $1.40 per million. Both are snapshots. Listing data alone was insufficient. This supersedes the earlier omission of OpenUncensored rates. No provider account, inference or payment was used for these public checks.
 
 A read-only preview of 26 development models found 17 endpoint estimates and 15 changed models. No live model changes were applied. Expiry, opt-in retirement removal, stale evidence, sibling preservation and interrupted writes are covered with synthetic HTTP fixtures. The underlying block and single-ID removal contracts were tested separately in the disposable lab.
+
+### AI/ML API token prices
+
+The [model list](https://docs.aimlapi.com/api-references/service-endpoints/complete-model-list) accepts [expanded pricing](https://api.aimlapi.com/v1/models?type=openai%2Fchat-completions&include=modalities,capabilities,pricing). The sampled DeepSeek V4.1 Flash 1214 schedule includes rates twice the default. Use independent maxima from the exact catalog row. Leave missing cache writes unknown.

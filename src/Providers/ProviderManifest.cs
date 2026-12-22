@@ -35,7 +35,7 @@ internal sealed record Variant(string Suffix, string Label, string Category, str
 internal sealed record SyncDefinition(bool Enabled = true, bool? AutoDisableMissingModels = null, int? MissingModelConfirmations = null);
 internal sealed record MatchingDefinition(string[]? AlternateIdPaths = null, string? AliasIdsPath = null);
 internal sealed record DiagnosticDefinition(string? ExpiryPath = null, string? ConditionalPricingPath = null,
-    string? RetirementPath = null, string? ReplacementPath = null, string? EndpointPricing = null);
+    string? RetirementPath = null, string? ReplacementPath = null, string? EndpointPricing = null, string? TokenUnitsPath = null);
 internal sealed record MappingRule(string? Path = null, string[]? Coalesce = null,
     string? Type = null, string? Contains = null, bool? Exists = null,
     Dictionary<string, JsonElement>? EnumMap = null, decimal? Multiply = null, decimal? Divide = null,
@@ -195,6 +195,9 @@ internal static partial class ProviderManifest
         Require(d.Matching?.AliasIdsPath is not { } aliasPath || IsPath(aliasPath), "Invalid matching.aliasIdsPath.");
         if (d.Diagnostics is { } diagnostics)
         {
+            Require(diagnostics.TokenUnitsPath is null || IsPath(diagnostics.TokenUnitsPath) && d.ModelDetails == null
+                && diagnostics.ConditionalPricingPath == null && !d.Metadata.Keys.Any(Metadata.BasePricing.Contains),
+                "Use tokenUnitsPath alone for catalog token pricing.");
             Require(diagnostics.EndpointPricing is null || d.ModelDetails != null && diagnostics.EndpointPricing is "openrouter" or "openuncensored",
                 "Endpoint pricing requires a supported format and modelDetails.");
             Require(diagnostics.RetirementPath is null || IsPath(diagnostics.RetirementPath), "Invalid retirement path.");

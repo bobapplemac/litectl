@@ -125,7 +125,7 @@ internal static class Catalog
             return text is { Length: > 0 and <= 512 } && !text.Any(char.IsControl) ? text : null;
         }
         var identity = provider.Identity;
-        return new(id, alternate, aliases, Text(identity?.TitlePath), Text(identity?.DeveloperPath),
+        var model = new CatalogModel(id, alternate, aliases, Text(identity?.TitlePath), Text(identity?.DeveloperPath),
             Repository(Text(identity?.WeightsPath)), Repository(Text(identity?.BasePath)), expiry,
             Text(provider.Diagnostics?.RetirementPath), Text(provider.Diagnostics?.ReplacementPath),
             conditionalPricing, fields, pricing, warnings)
@@ -134,6 +134,8 @@ internal static class Catalog
                 && Metadata.Read(row, "$.is_free").ValueKind == JsonValueKind.True
                 && pricing.GetValueOrDefault("input_cost_per_token") is 0m && pricing.GetValueOrDefault("output_cost_per_token") is 0m
         };
+        return provider.Diagnostics?.TokenUnitsPath is { } path
+            ? TokenUnitPrices.Read(model, Metadata.Read(row, path)) : model;
     }
 
     public static string? Repository(string? value)

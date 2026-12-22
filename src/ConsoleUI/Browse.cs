@@ -238,7 +238,7 @@ internal sealed partial class Tui
         choices.Insert(1, new("details", "Technical details", () => nav.Message("Technical details", OfferLines(o).ToArray())));
         return new(o.Name.Title, choices,
             [o.Alias, $"{Registered(o)} · {o.Route}",
-             .. o.Model.Warnings.Where(w => w == EndpointPrices.Estimate || w.StartsWith("Pricing unavailable")),
+             .. o.Model.Warnings.Where(w => w == EndpointPrices.Estimate || w.StartsWith("Pricing ")),
              .. o.Model.Expired ? new[] { "Expired · unavailable for registration" } : [],
              .. ModelSummary(field => (o.Model.Expired || o.Model.ConditionalPricing) && Metadata.BasePricing.Contains(field) ? default : Fact(o, field)),
              .. o.ConfirmIdentity ? new[] { "Check name · " + o.Evidence } : []],

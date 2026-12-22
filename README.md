@@ -76,7 +76,7 @@ litectl update --check
 
 Sync, status and doctor accept `--json`. A partial sync returns a nonzero exit status. New configurations disable a model after its first verified complete absence following confirmed exact presence. Existing confirmation counts are respected. A confirmed expired free route or retirement can disable a model on the next sync. Automatic re-enabling is never performed. **Permanent removal for explicit retirement is opt-in and off by default.** [Review the sync policy](docs/OPERATIONS.md#authoritative-sync) before enabling cron.
 
-For OpenRouter and OpenUncensored, sync uses the highest published endpoint rate in each supported token category. These estimates can overstate costs and affect LiteLLM budgets. Check **Review pricing** in the preview.
+For AI/ML API, OpenRouter and OpenUncensored, sync uses the highest published rate in each supported token category. These estimates can overstate costs and affect LiteLLM budgets. Check **Review pricing** in the preview.
 
 ## Reference
 
