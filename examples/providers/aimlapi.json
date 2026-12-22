@@ -71,6 +71,7 @@
     "aliasIdsPath": "$.aliases"
   },
   "diagnostics": {
+    "aimlChatSchema": true,
     "tokenUnitsPath": "$.pricing"
   },
   "identity": {

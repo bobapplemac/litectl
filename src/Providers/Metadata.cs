@@ -182,8 +182,7 @@ internal static partial class Metadata
                 return word;
             case "string-array":
                 if (field == SupportedParameters.Field) return SupportedParameters.Names(value);
-                string[] words = Strings(value);
-                return words.All(Efforts.Contains) ? words : throw new FormatException();
+                return EffortNames(value);
             default:
                 throw new FormatException();
         }
@@ -230,6 +229,12 @@ internal static partial class Metadata
         if (number == 0 && text!.Split('e', 'E')[0].Any(c => c is >= '1' and <= '9'))
             throw new FormatException();
         return number;
+    }
+
+    public static string[] EffortNames(JsonElement value)
+    {
+        var words = Strings(value);
+        return words.All(Efforts.Contains) ? words : throw new FormatException();
     }
 
     public static string[] Strings(JsonElement value)

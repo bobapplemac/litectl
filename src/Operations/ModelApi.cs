@@ -121,6 +121,20 @@ internal sealed partial class ModelApi(HttpClient http, Settings settings, Func<
 
     public async Task<CatalogModel> Details(ProviderDefinition provider, CatalogModel model, CancellationToken cancellation)
     {
+        if (provider.Diagnostics?.AimlChatSchema == true)
+        {
+            try
+            {
+                var schema = await Public(AimlSchema.Url(model.Id), cancellation);
+                return AimlSchema.Read(model, schema);
+            }
+            catch (Exception e) when (e is ApiError or ConfigurationError or FormatException)
+            {
+                cancellation.ThrowIfCancellationRequested();
+                return model with { InvalidParameters = true,
+                    Warnings = [.. model.Warnings, "AI/ML API schema unavailable or invalid · effort levels and request parameters preserved"] };
+            }
+        }
         if (provider.ModelDetails is null)
             return model;
         if (provider.Diagnostics?.EndpointPricing is { } format)

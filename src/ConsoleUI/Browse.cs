@@ -163,14 +163,14 @@ internal sealed partial class Tui
                 $"[F2] Sort · {by}  [Enter] Details  [Esc] Back", () => order = (order + 1) % 4,
                 Header: Columns("Provider", "Variant", "Context", "Input", "Output"));
         }, results: true);
-        if (offline || !list.Any(o => !o.Synthetic && o.Provider.Diagnostics?.EndpointPricing != null)) { Show(list); return; }
+        if (offline || !list.Any(o => !o.Synthetic && o.Provider.Diagnostics is { EndpointPricing: not null } or { AimlChatSchema: true })) { Show(list); return; }
         var reader = api;
-        Run("Comparing published rates", async ct =>
+        Run("Checking rates and capabilities", async ct =>
         {
             for (int i = 0; i < list.Length; i++)
             {
                 var o = list[i];
-                if (!o.Synthetic && o.Provider.Diagnostics?.EndpointPricing != null)
+                if (!o.Synthetic && o.Provider.Diagnostics is { EndpointPricing: not null } or { AimlChatSchema: true })
                     list[i] = o with { Model = await reader.Details(o.Provider, o.Model, ct) };
             }
             return list;
