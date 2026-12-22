@@ -29,7 +29,7 @@ internal sealed partial class Manager
             var p = manifest.Definition;
             var policy = !p.Enabled || !p.Sync.Enabled ? "suspended"
                 : !(p.Sync.AutoDisableMissingModels ?? settings.AutoDisable) ? "off"
-                : p.Catalog.Completeness == null ? "warning only" : $"requires {p.Sync.MissingModelConfirmations ?? settings.Threshold} qualifying absences";
+                : p.Catalog.Completeness == null ? "missing listings warn only" : $"absence threshold {p.Sync.MissingModelConfirmations ?? settings.Threshold}";
             var label = p.Enabled ? cache.Catalog(manifest).Label(settings) : "disabled";
             items.Add(new("cache", id, true, $"{label} · auto-disable {policy} · {(state.For(p).Disconnected ? "paused" : "connection untested")}"));
         }

@@ -114,7 +114,12 @@
       "$.canonical_slug"
     ]
   },
+  "modelDetails": {
+    "url": "https://openrouter.ai/api/v1/models/{modelId}/endpoints",
+    "method": "GET"
+  },
   "diagnostics": {
+    "endpointPricing": "openrouter",
     "expiryPath": "$.expiration_date",
     "conditionalPricingPath": "$.pricing.overrides"
   },

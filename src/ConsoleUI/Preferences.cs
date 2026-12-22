@@ -153,18 +153,28 @@ internal sealed partial class Tui
     private void Policy() => nav.Push(() => new("Synchronization",
         [
             new("schedule", $"Automatic sync           {(settings.Get<bool>("schedule.enabled") ? Cron.Describe(settings.Schedule) : "Off")}", Schedule),
-            new("enable", $"Disable missing models   {OnOff(settings.AutoDisable)}",
+            new("enable", $"Disable missing or expired models   {OnOff(settings.AutoDisable)}",
                 () => Change("sync.auto_disable_missing_models", !settings.AutoDisable)),
             new("threshold", $"Missing confirmations    {settings.Threshold}",
-                () => Number("sync.missing_model_confirmations", "Confirmations (2–100)")),
+                () => Number("sync.missing_model_confirmations", "Confirmations (1–100)")),
+            new("retired", $"Remove explicitly retired models   {OnOff(settings.AutoRemoveRetired)}", () =>
+            {
+                const string key = "sync.auto_remove_retired_models";
+                if (settings.AutoRemoveRetired) Change(key, false);
+                else nav.Confirm("Enable permanent removal?",
+                    ["Manual and scheduled sync will delete included models after an explicit retirement date.",
+                     "This cannot be undone. Existing clients can lose access.",
+                     "Missing listings and expired free offers never trigger removal. Credentials stay in LiteLLM."],
+                    "Enable automatic removal", () => Change(key, true));
+            }),
             new("providers", "Provider policies", () => nav.Message("Provider policies",
-                ["Only verified complete, fresh catalogs qualify. Manual enable resets history.",
+                ["Missing models require complete catalogs. Confirmed expiry is immediate.",
                  .. files.Providers.Values.Select(v =>
                 {
                     var p = v.Definition;
                     var mode = !p.Enabled || !p.Sync.Enabled || state.For(p).Disconnected ? "paused"
                         : !(p.Sync.AutoDisableMissingModels ?? settings.AutoDisable) ? "off"
-                        : p.Catalog.Completeness == null ? "warning only" : $"requires {p.Sync.MissingModelConfirmations ?? settings.Threshold} complete absences";
+                        : p.Catalog.Completeness == null ? "missing listings warn only" : $"absence threshold {p.Sync.MissingModelConfirmations ?? settings.Threshold}";
                     return $"{p.DisplayName}   {mode}";
                 })]))
         ], ["Saved preferences · open Automatic sync to check the installed job."]));

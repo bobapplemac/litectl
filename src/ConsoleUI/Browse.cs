@@ -10,30 +10,36 @@ internal sealed partial class Tui
     private int? minimumContext;
     private decimal? maximumPrice;
 
-    private View Catalog() => new("Find a model",
-        [
-            new("all", "Search models", () => Search()),
-            new("browse", "Browse catalogs", () => nav.Push(() => new("Browse catalogs",
-            [
-                new("lab", "Browse by lab", () => nav.Push(() => new("Labs", offers.Where(o => !o.Dynamic)
-                    .Select(o => o.Lab).Distinct().Order().Select(lab => new Choice(lab, lab, () => Search(lab: lab))), null), results: true)),
-                new("provider", "Browse by provider", () => nav.Push(() => new("Catalogs",
-                    files.Providers.Values.Where(v => v.Definition.Enabled).Select(v => new Choice(v.Definition.Id, v.Definition.DisplayName,
-                        () => Search(provider: v.Definition.Id)))))),
-                new("dynamic", "Routers and rolling aliases", () => Search(dynamic: true)),
-            ]))),
-            new("filter", Filters() == "none" ? "Filters" : "Filters   " + Filters(), FilterMenu),
-            new("refresh", "Refresh all catalogs", () => Refresh("*"))
-        ],
-        [$"{offers.Where(o => !o.Dynamic).DistinctBy(o => o.Group).Count()} model groups across {catalogs.Count} providers",
-         $"models.dev   {names.Label(settings)}"]);
+    private string? labFilter, providerFilter;
+    private bool hideAdded, dynamicOnly;
+    private int catalogSort;
+
+    private View Catalog() => Results(null);
+
+    private void PickFilter(bool labs)
+    {
+        var values = labs ? offers.Where(o => !o.Dynamic).Select(o => o.Lab).Distinct().Order().Select(l => (Id: l, Label: l))
+            : files.Providers.Values.Where(v => v.Definition.Enabled).Select(v => (v.Definition.Id, Label: v.Definition.DisplayName));
+        void Set(string? id)
+        {
+            if (labs) { labFilter = id; if (id != null) dynamicOnly = false; }
+            else providerFilter = id;
+            nav.Back();
+        }
+        nav.Push(() => new(labs ? "Lab" : "Provider",
+            [new("any", "Any", () => Set(null)), .. values.Select(v => new Choice(v.Id, v.Label, () => Set(v.Id)))]), results: true);
+    }
 
     private string Filters()
     {
         List<string> parts = [];
+        if (labFilter != null) parts.Add(labFilter);
+        if (providerFilter != null) parts.Add(providerFilter);
+        if (hideAdded) parts.Add("not added");
+        if (dynamicOnly) parts.Add("routers and rolling aliases");
         if (connectedOnly) parts.Add("connected");
         if (minimumContext != null) parts.Add($"context >= {minimumContext}");
-        if (maximumPrice != null) parts.Add($"input <= ${maximumPrice}/M");
+        if (maximumPrice != null) parts.Add($"listed input <= ${maximumPrice}/M");
         parts.AddRange(capabilities.Select(Field));
         return parts.Count == 0 ? "none" : string.Join(", ", parts);
     }
@@ -44,6 +50,10 @@ internal sealed partial class Tui
         string[] options = ["supports_vision", "supports_function_calling", "supports_reasoning", "supports_response_schema", "supports_prompt_caching"];
         nav.Push(() => new("Model filters",
             [
+                new("lab", "Lab   " + (labFilter ?? "Any"), () => PickFilter(true)),
+                new("provider", "Provider   " + (providerFilter ?? "Any"), () => PickFilter(false)),
+                Check("Hide already added models", hideAdded, () => hideAdded = !hideAdded),
+                Check("Routers and rolling aliases only", dynamicOnly, () => { dynamicOnly = !dynamicOnly; labFilter = null; }),
                 Check("Connected providers only", connectedOnly, () => connectedOnly = !connectedOnly),
                 .. options.Select(key => Check(Field(key), capabilities.Contains(key), () =>
                     { if (!capabilities.Remove(key)) capabilities.Add(key); })),
@@ -51,12 +61,12 @@ internal sealed partial class Tui
                 {
                     minimumContext = text == "" ? null : int.TryParse(text, out int n) && n > 0 ? n : throw new ConfigurationError("Use a positive token count.");
                 })),
-                new("price", "Maximum input USD per million", () => nav.Ask("Maximum USD/M · blank clears", maximumPrice?.ToString(CultureInfo.InvariantCulture) ?? "", text =>
+                new("price", "Maximum listed input USD per million", () => nav.Ask("Maximum USD/M · blank clears", maximumPrice?.ToString(CultureInfo.InvariantCulture) ?? "", text =>
                 {
                     maximumPrice = text == "" ? null : decimal.TryParse(text, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var n) && n >= 0
                         ? n : throw new ConfigurationError("Use a nonnegative price in USD.");
                 })),
-                new("clear", "Clear filters", () => { capabilities.Clear(); minimumContext = null; maximumPrice = null; connectedOnly = false; })
+                new("clear", "Clear filters", () => { labFilter = providerFilter = null; dynamicOnly = hideAdded = false; capabilities.Clear(); minimumContext = null; maximumPrice = null; connectedOnly = false; })
             ], [Filters(), "Unknown values do not pass active filters. Esc returns to browsing."]));
     }
 
@@ -74,7 +84,7 @@ internal sealed partial class Tui
     }
 
     private static decimal? PerMillion(Offering o, string field) =>
-        !o.Model.ConditionalPricing && Number(o, field) is decimal n && n <= decimal.MaxValue / 1_000_000
+        !o.Model.Expired && !o.Model.ConditionalPricing && Number(o, field) is decimal n && n <= decimal.MaxValue / 1_000_000
             ? n * 1_000_000 : null;
 
     private bool Eligible(Offering o) => (!connectedOnly || state.Connected(o.Provider, credentials))
@@ -82,48 +92,89 @@ internal sealed partial class Tui
         && (maximumPrice == null || PerMillion(o, "input_cost_per_token") <= maximumPrice)
         && capabilities.All(c => Fact(o, c).ValueKind == JsonValueKind.True);
 
-    private IEnumerable<Offering> Filtered(string? lab, string? provider, bool dynamic) => offers.Where(o =>
-        o.Dynamic == dynamic && (lab == null || o.Lab == lab) && (provider == null || o.Provider.Id == provider) && Eligible(o));
+    private IEnumerable<Binding> Matches(Offering o) => deployments.Where(b => b.Provider?.Id == o.Provider.Id
+        && Routes.Matches(b.Row, o.Provider, o.Route));
+
+    private IEnumerable<Offering> Filtered(string? provider) => offers.Where(o =>
+        o.Dynamic == dynamicOnly && (labFilter == null || o.Lab == labFilter)
+        && ((provider ?? providerFilter) == null || o.Provider.Id == (provider ?? providerFilter))
+        && Eligible(o) && (!hideAdded || !online || !Matches(o).Any()));
 
     private static string Keywords(Offering o) =>
         string.Join(' ', [o.Name.Title, o.Name.Id, o.Route, o.Alias, o.Model.Title ?? "", .. o.Model.AliasIds, .. o.Model.AlternateIds]);
 
-    private void Search(string? lab = null, string? provider = null, bool dynamic = false)
+    private void Search(string provider) => nav.Push(() => Results(provider), results: true);
+
+    private View Results(string? provider)
     {
-        string title = dynamic ? "Dynamic routes" : lab ?? provider ?? "All models";
-        nav.Push(() => new(title, Filtered(lab, provider, dynamic).GroupBy(o => o.Group).Select(group =>
+        var groups = Filtered(provider).GroupBy(o => o.Group).Select(g => new
         {
-            var main = group.OrderBy(x => x.Variants.Length).ThenBy(x => x.Synthetic).First();
-            int n = group.Select(o => o.Provider.Id).Distinct().Count();
-            string label = $"{main.Name.Title}   {main.Lab}   ·   {n} provider{(n == 1 ? "" : "s")}";
-            return new Choice(group.Key, label, () => Compare(group.Key), string.Join(' ', group.Select(Keywords)));
-        }), Filters() == "none" ? null : [Filters()],
-            Crumb: title == "All models" ? "Search" : null), results: true);
+            g.Key, Main = g.OrderBy(o => o.Variants.Length).ThenBy(o => o.Synthetic).First(),
+            Count = g.Select(o => o.Provider.Id).Distinct().Count(), Words = string.Join(' ', g.Select(Keywords))
+        });
+        var sorted = catalogSort switch
+        {
+            1 => groups.OrderBy(g => g.Main.Lab).ThenBy(g => g.Main.Name.Title),
+            2 => groups.OrderByDescending(g => g.Count).ThenBy(g => g.Main.Name.Title),
+            _ => groups.OrderBy(g => g.Main.Name.Title)
+        };
+        string by = catalogSort switch { 1 => "Lab", 2 => "Providers", _ => "Model" };
+        string Column(string name) => name == by ? name + (catalogSort == 2 ? " ↓" : " ↑") : name;
+        return new(provider ?? "Catalog", sorted.Select(g => new Choice(g.Key,
+            $"{Frame.Cell(g.Main.Name.Title, 40)}  {Frame.Cell(g.Main.Lab, 18)}  {g.Count,5}",
+            () => Compare(g.Key, provider), g.Words)),
+            Filters() == "none" ? [] : ["Filters   " + Filters()],
+            "[F2] Sort  [F3] Filter  [F4] Refresh  [Enter] Compare  [Esc] Back",
+            () => catalogSort = (catalogSort + 1) % 3, FilterMenu: FilterMenu, Refresh: () => Refresh(provider ?? "*"),
+            Header: $"{Frame.Cell(Column("Model"), 40)}  {Frame.Cell(Column("Lab"), 18)}  {Column("Providers")}");
     }
 
-    private string Registered(Offering offer)
-    {
-        if (!online) return "unknown";
-        var matching = deployments.Where(b => b.Provider?.Id == offer.Provider.Id && Routes.Matches(b.Row, offer.Provider, offer.Route)).ToArray();
-        return matching.Length == 0 ? "available" : $"{matching.Length} registered";
-    }
+    private string Registered(Offering offer) => !online ? "unknown" : Matches(offer).Any() ? "Added" : "Available";
 
     private static string Price(Offering o, string field = "input_cost_per_token") =>
-        PerMillion(o, field) is decimal n ? "$" + n.ToString("0.########", CultureInfo.InvariantCulture) : "?";
+        PerMillion(o, field) is decimal n ? n == 0 ? "Free" : (o.Model.Warnings.Contains(EndpointPrices.Estimate) ? "~$" : "$")
+                + n.ToString("0.######################", CultureInfo.InvariantCulture)
+            : o.Model.ConditionalPricing && !o.Synthetic && !o.Model.Expired && o.Model.Pricing.Count != 0 ? "Varies" : "—";
 
-    private void Compare(string group)
+    private void Compare(string group, string? provider)
     {
-        nav.Push(() =>
+        var list = Filtered(provider).Where(o => o.Group == group).ToArray();
+        int order = 0;
+        void Show(Offering[] items) => nav.Push(() =>
         {
-            var list = offers.Where(o => o.Group == group && Eligible(o)).OrderBy(o => o.Provider.Id).ThenBy(o => o.Synthetic).ToArray();
-            return new(group, list.Select(o => new Choice(o.Key,
-                $"{o.Provider.DisplayName}   {o.Label}   {Price(o)}/{Price(o, "output_cost_per_token")}   {Number(o, "max_input_tokens")?.ToString() ?? "?"}   {Registered(o)}   {o.Route}",
-                () => Detail(o.Key), Keywords(o))),
-                ["Variant · input/output USD per million · context · status · exact ID",
-                    .. list.GroupBy(o => o.Alias, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1)
-                        .Select(g => "Shared alias · compare routes before adding " + g.Key)],
-                Crumb: list.FirstOrDefault()?.Name.Title);
-        });
+            var sorted = order switch
+            {
+                1 => items.OrderBy(o => PerMillion(o, "input_cost_per_token") ?? decimal.MaxValue),
+                2 => items.OrderBy(o => PerMillion(o, "output_cost_per_token") ?? decimal.MaxValue),
+                3 => items.OrderByDescending(o => Number(o, "max_input_tokens")),
+                _ => items.OrderBy(o => o.Provider.DisplayName).ThenBy(o => o.Synthetic)
+            };
+            string by = new[] { "Provider", "Input", "Output", "Context" }[order];
+            static string Columns(string name, string variant, string context, string input, string output) =>
+                $"{Frame.Cell(name, 16)} {Frame.Cell(variant, 21)} {context,9} {input,10} {output,10}";
+            return new(items.FirstOrDefault()?.Name.Title ?? group, sorted.Select(o =>
+                new Choice(o.Key, Columns((online && Matches(o).Any() ? "✓ " : "") + o.Provider.DisplayName,
+                    o.Label, Number(o, "max_input_tokens")?.ToString("N0", CultureInfo.InvariantCulture) ?? "—",
+                    Price(o), Price(o, "output_cost_per_token")), () => Detail(o), Keywords(o))),
+                ["USD per million tokens   ·   ✓ Added   ·   — Unknown",
+                 .. items.Any(o => o.Model.Warnings.Contains(EndpointPrices.Estimate)) ? new[] { "~ Highest published estimate per token category" } : [],
+                 .. items.GroupBy(o => o.Alias, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1)
+                    .Select(g => "Shared alias   " + g.Key)],
+                $"[F2] Sort · {by}  [Enter] Details  [Esc] Back", () => order = (order + 1) % 4,
+                Header: Columns("Provider", "Variant", "Context", "Input", "Output"));
+        }, results: true);
+        if (offline || !list.Any(o => !o.Synthetic && o.Provider.Diagnostics?.EndpointPricing != null)) { Show(list); return; }
+        var reader = api;
+        Run("Comparing published rates", async ct =>
+        {
+            for (int i = 0; i < list.Length; i++)
+            {
+                var o = list[i];
+                if (!o.Synthetic && o.Provider.Diagnostics?.EndpointPricing != null)
+                    list[i] = o with { Model = await reader.Details(o.Provider, o.Model, ct) };
+            }
+            return list;
+        }, Show);
     }
 
     private static string Field(string field) => field.Replace("supports_", "").Replace('_', ' ');
@@ -158,12 +209,19 @@ internal sealed partial class Tui
         }
     }
 
-    private void Detail(string key) => nav.Push(() =>
+    private void Detail(Offering selected) => nav.Push(() =>
     {
-        var o = offers.FirstOrDefault(o => o.Key == key);
+        var o = offers.Any(o => o.Key == selected.Key) ? selected : null;
         if (o == null) return new("Offering unavailable", [], ["Refresh or choose another route."]);
         List<Choice> choices = [new("provider", "Provider and credentials", () => Provider(o.Provider.Id))];
-        if (!offline)
+        var existing = online ? Matches(o).ToArray() : [];
+        if (existing.Length > 0)
+            choices.Insert(0, new("manage", "Manage model", () =>
+            {
+                if (existing.Length == 1) Inspect(existing[0].Row.Id);
+                else ListDeployments(o.Name.Title, b => Matches(o).Any(x => x.Row.Id == b.Row.Id));
+            }));
+        else if (!offline && !o.Model.Expired)
         {
             if (!settings.Configured) choices.Insert(0, new("setup", "Connect to LiteLLM", () => Setup(returnToOffering: true)));
             else if (state.For(o.Provider).Disconnected)
@@ -171,7 +229,7 @@ internal sealed partial class Tui
                     ReviewConnection(o.Provider, state.For(o.Provider).Primary, ConnectionAction.Resume, nav.Page)));
             else if (!state.Connected(o.Provider, credentials))
                 choices.Insert(0, new("connect", $"Connect {o.Provider.DisplayName}", () => ConnectionMenu(o.Provider)));
-            else choices.Insert(0, new("add", "Preview registration", () => Preview(new(ActionKind.Add, o.Route, o.Provider.Id))));
+            else choices.Insert(0, new("add", "Preview adding model", () => Preview(new(ActionKind.Add, o.Route, o.Provider.Id))));
         }
         if ((o.Model.Weights ?? o.Model.BaseModel) is { } repo)
             choices.Add(new("hf", "Check Hugging Face reference", () => Run("Checking " + repo,
@@ -180,7 +238,9 @@ internal sealed partial class Tui
         choices.Insert(1, new("details", "Technical details", () => nav.Message("Technical details", OfferLines(o).ToArray())));
         return new(o.Name.Title, choices,
             [o.Alias, $"{Registered(o)} · {o.Route}",
-             .. ModelSummary(field => o.Model.ConditionalPricing && Metadata.BasePricing.Contains(field) ? default : Fact(o, field)),
+             .. o.Model.Warnings.Where(w => w == EndpointPrices.Estimate || w.StartsWith("Pricing unavailable")),
+             .. o.Model.Expired ? new[] { "Expired · unavailable for registration" } : [],
+             .. ModelSummary(field => (o.Model.Expired || o.Model.ConditionalPricing) && Metadata.BasePricing.Contains(field) ? default : Fact(o, field)),
              .. o.ConfirmIdentity ? new[] { "Check name · " + o.Evidence } : []],
             Crumb: o.Provider.DisplayName + (o.Variants.Length == 0 ? "" : " · " + o.Label));
     });

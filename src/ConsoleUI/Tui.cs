@@ -33,7 +33,7 @@ internal sealed partial class Tui
     {
         settings = config;
         client = http;
-        nav = new(new(Models), new(Catalog), new(Providers), new(Preferences));
+        nav = new(new(Models), new(Catalog, results: true), new(Providers), new(Preferences));
     }
 
     private IEnumerable<KeyValuePair<string, SyncRecord>> Suspended() => state.Deployments.Where(p =>

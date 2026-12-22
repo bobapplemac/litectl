@@ -6,10 +6,26 @@ namespace Litectl;
 internal sealed record CatalogModel(string Id, string[] AlternateIds, string[] AliasIds,
     string? Title, string? Developer, string? Weights, string? BaseModel, string? Expiry, string? Retirement,
     string? Replacement, bool ConditionalPricing, IReadOnlyDictionary<string, object> ModelInfo,
-    IReadOnlyDictionary<string, object> Pricing, IReadOnlyList<string> Warnings);
+    IReadOnlyDictionary<string, object> Pricing, IReadOnlyList<string> Warnings)
+{
+    public bool FreeRoute { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool Expired => Past(Retirement) || Past(Expiry);
+
+    // Date-only deadlines cover the full advertised UTC day.
+    public static bool Past(string? value)
+    {
+        if (DateOnly.TryParseExact(value, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.None, out var day)) return day < DateOnly.FromDateTime(DateTime.UtcNow);
+        return value?.Contains('T') == true && DateTimeOffset.TryParseExact(value,
+            ["yyyy-MM-dd'T'HH:mm:ssK", "yyyy-MM-dd'T'HH:mm:ss.FFFFFFFK"], System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.AssumeUniversal, out var instant) && instant <= DateTimeOffset.UtcNow;
+    }
+}
 
 internal sealed record CatalogSnapshot(IReadOnlyList<CatalogModel> Models, HashSet<string> ObservedIds, bool HasCompleteEnvelope = false)
 {
+    public bool FreshResponse { get; init; }
     public CatalogModel? Exact(string id) => Models.FirstOrDefault(x => x.Id == id);
 
     public CatalogModel? PublishedAlias(string id)
@@ -97,8 +113,8 @@ internal static class Catalog
                 JsonElement conditions = Metadata.Read(row, pricePath);
                 conditionalPricing = Metadata.Present(conditions)
                     && !(conditions.ValueKind == JsonValueKind.Array && conditions.GetArrayLength() == 0);
-                if (conditionalPricing)
-                    warnings.Add("Catalog supplies pricing that is outside the mapped default rates.");
+                if (conditionalPricing && diagnostics.EndpointPricing == null)
+                    warnings.Add("Pricing varies by route or usage.");
             }
         }
         string? Text(string? path)
@@ -112,7 +128,12 @@ internal static class Catalog
         return new(id, alternate, aliases, Text(identity?.TitlePath), Text(identity?.DeveloperPath),
             Repository(Text(identity?.WeightsPath)), Repository(Text(identity?.BasePath)), expiry,
             Text(provider.Diagnostics?.RetirementPath), Text(provider.Diagnostics?.ReplacementPath),
-            conditionalPricing, fields, pricing, warnings);
+            conditionalPricing, fields, pricing, warnings)
+        {
+            FreeRoute = provider.Diagnostics?.ExpiryPath == "$.free_until" && id.EndsWith("-free", StringComparison.OrdinalIgnoreCase)
+                && Metadata.Read(row, "$.is_free").ValueKind == JsonValueKind.True
+                && pricing.GetValueOrDefault("input_cost_per_token") is 0m && pricing.GetValueOrDefault("output_cost_per_token") is 0m
+        };
     }
 
     public static string? Repository(string? value)

@@ -6,7 +6,7 @@ internal static partial class Frame
 {
     private static int Cells(string value) => AnsiText.GetVisibleWidth(Plain(value), 4);
 
-    private static string Cell(string value, int width)
+    internal static string Cell(string value, int width)
     {
         var text = Crop(value, width);
         return text + new string(' ', Math.Max(0, width - Cells(text)));

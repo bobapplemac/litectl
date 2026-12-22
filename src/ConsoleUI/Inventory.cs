@@ -166,6 +166,8 @@ internal sealed partial class Tui
         if (!row.CanRemove) info.Add("Read-only · remove at the configuration source.");
         info.Add("Upstream    " + row.Model);
         info.AddRange(ModelSummary(field => Changes.Current(row, field)));
+        if (binding.Provider?.Diagnostics?.EndpointPricing != null)
+            info.Add("Sync uses estimated token prices. Check the provider for actual charges.");
         if (binding.History?.LastVerified is { } verified) info.Add("Verified    " + Age(verified));
         return new(row.Alias, choices, info, Crumb: Deployment.Text(row.Info, Metadata.DisplayNameField) ?? row.Alias);
     });

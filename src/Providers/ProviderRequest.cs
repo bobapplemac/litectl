@@ -14,7 +14,15 @@ internal sealed record ProviderRequest(Uri Url, string Method, IReadOnlyDictiona
         {
             if (modelId is null or "" or "." or ".." || modelId!.Any(char.IsControl))
                 throw new ConfigurationError("Invalid upstream ID for the detail URL.");
-            url = details.Url.Replace("{modelId}", Uri.EscapeDataString(modelId), StringComparison.Ordinal);
+            string encoded = Uri.EscapeDataString(modelId);
+            if (provider.Diagnostics?.EndpointPricing == "openrouter")
+            {
+                var parts = modelId.Split('/');
+                if (parts.Length != 2 || parts.Any(p => p is "" or "." or ".."))
+                    throw new ConfigurationError("Expected an exact publisher/model route.");
+                encoded = string.Join("/", parts.Select(Uri.EscapeDataString));
+            }
+            url = details.Url.Replace("{modelId}", encoded, StringComparison.Ordinal);
         }
 
         var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)

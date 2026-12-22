@@ -34,7 +34,12 @@
       "exhaustive": true
     }
   },
+  "modelDetails": {
+    "url": "https://api.openuncensored.com/v1/models/{modelId}",
+    "method": "GET"
+  },
   "diagnostics": {
+    "endpointPricing": "openuncensored",
     "conditionalPricingPath": "$.pricing"
   },
   "identity": {

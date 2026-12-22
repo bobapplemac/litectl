@@ -16,7 +16,7 @@ internal sealed partial class Tui
         string Tokens(string field) => Value(field) is int n ? n.ToString("N0", CultureInfo.InvariantCulture) : "?";
         string Flag(string field) => Value(field) switch { true => "yes", false => "no", _ => "?" };
         string Rate(string field) => Value(field) is decimal n && n <= decimal.MaxValue / 1_000_000
-            ? "$" + (n * 1_000_000).ToString("0.########", CultureInfo.InvariantCulture) : "?";
+            ? "$" + (n * 1_000_000).ToString("0.######################", CultureInfo.InvariantCulture) : "?";
 
         var output = Tokens("max_output_tokens");
         if (output == "?") output = Tokens("max_tokens");

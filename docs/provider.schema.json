@@ -347,7 +347,7 @@
           "type": [
             "integer"
           ],
-          "minimum": 2,
+          "minimum": 1,
           "maximum": 100
         }
       },
@@ -1153,6 +1153,15 @@
           ],
           "pattern": "^\\$(\\.[A-Za-z_][A-Za-z0-9_-]*|\\[(0|[1-9][0-9]{0,8})\\])*$",
           "maxLength": 256
+        },
+        "endpointPricing": {
+          "type": [
+            "string"
+          ],
+          "enum": [
+            "openrouter",
+            "openuncensored"
+          ]
         }
       },
       "additionalProperties": false

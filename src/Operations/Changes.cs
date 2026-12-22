@@ -25,11 +25,10 @@ internal sealed record Changes(Dictionary<string, JsonElement> Desired, FieldCha
             foreach (var (field, value) in exact.ModelInfo)
                 if (field != "off_peak_pricing") desired[field] = JsonSerializer.SerializeToElement(value);
 
-            if (exact.Expiry != null) notes.Add("Provider expiry " + exact.Expiry);
+            if (exact.Expiry != null) notes.Add((exact.FreeRoute ? "Free until " : "Provider expiry ") + exact.Expiry);
             if (exact.Retirement != null) notes.Add("Retires " + exact.Retirement);
             if (exact.Replacement != null) notes.Add("Suggested replacement " + exact.Replacement);
-            bool expired = DateTimeOffset.TryParse(exact.Expiry, System.Globalization.CultureInfo.InvariantCulture,
-                System.Globalization.DateTimeStyles.AssumeUniversal, out var expiry) && expiry <= DateTimeOffset.UtcNow;
+            bool expired = exact.Expired;
             var overrides = row == null ? default : Value(row.Info, "pricing_overrides");
             bool advanced = Metadata.Present(overrides) && (overrides.ValueKind != JsonValueKind.Array
                 || overrides.EnumerateArray().Any(x => x.ValueKind != JsonValueKind.String || !Metadata.BasePricing.Contains(x.GetString())));
@@ -37,12 +36,22 @@ internal sealed record Changes(Dictionary<string, JsonElement> Desired, FieldCha
             bool existingSchedule = row != null && Metadata.Present(Current(row, "off_peak_pricing"));
             bool compatible = row == null || Metadata.BasePricing.All(f => exact.Pricing.ContainsKey(f)
                 || !Metadata.Present(Current(row, f)) && !Metadata.Present(Value(row.Info, f)));
-            if (expired || exact.ConditionalPricing || advanced)
-                notes.Add("Preserved billing because rates expired or have unsupported conditions.");
+            if (expired)
+                notes.Add("Expired rate · check existing LiteLLM pricing before serving");
+            else if (advanced)
+                notes.Add("Pricing unchanged · custom LiteLLM overrides");
+            else if (exact.ConditionalPricing)
+            {
+                if (!notes.Any(n => n.StartsWith("Pricing "))) notes.Add("Pricing unavailable · variable rates");
+                if (row != null && Metadata.BasePricing.Any(f => Metadata.Present(Current(row, f))))
+                    notes.Add("Review existing LiteLLM prices · current rates unverified");
+            }
             else if (existingSchedule && (!hasSchedule || !compatible))
                 notes.Add("Preserved existing schedule and base prices together.");
             else
             {
+                if (row != null && Metadata.BasePricing.Any(f => !exact.Pricing.ContainsKey(f) && Metadata.Present(Current(row, f))))
+                    notes.Add("Review existing LiteLLM prices · some rates are no longer published");
                 foreach (var (field, value) in exact.Pricing)
                     desired[field] = JsonSerializer.SerializeToElement(value);
                 if (hasSchedule && compatible) desired["off_peak_pricing"] = JsonSerializer.SerializeToElement(schedule);

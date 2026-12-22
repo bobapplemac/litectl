@@ -16,9 +16,24 @@ internal sealed partial class Tui
     {
         foreach (var field in fields)
         {
-            string before = field.Before == null ? "unset" : Display(JsonSerializer.SerializeToElement(field.Before));
-            string prefix = field.Billing ? "Billing · " : "";
-            yield return $"{prefix}{Field(field.Field)}   {before} -> {Display(field.After)}";
+            string Format(JsonElement value)
+            {
+                if (value.ValueKind == JsonValueKind.Number && value.TryGetDecimal(out var n))
+                {
+                    if (Metadata.BasePricing.Contains(field.Field) && n >= 0 && n <= decimal.MaxValue / 1_000_000)
+                        return n == 0 ? "Free" : "$" + (n * 1_000_000).ToString("0.######################", System.Globalization.CultureInfo.InvariantCulture) + "/M";
+                    if (field.Field.StartsWith("max_")) return n.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
+                }
+                return Display(value);
+            }
+            string before = field.Before == null ? "unset" : Format(JsonSerializer.SerializeToElement(field.Before));
+            string label = field.Field switch
+            {
+                "input_cost_per_token" => "Input price", "output_cost_per_token" => "Output price",
+                "cache_read_input_token_cost" => "Cache read", "cache_creation_input_token_cost" => "Cache write",
+                "max_input_tokens" => "Context", "max_output_tokens" => "Max output", _ => Field(field.Field)
+            };
+            yield return $"{label,-18} {before} → {Format(field.After)}";
         }
     }
 
@@ -64,24 +79,66 @@ internal sealed partial class Tui
         foreach (var note in item.Notes ?? []) yield return note;
     }
 
-    internal static string[] SyncLines(Outcome[] rows)
+    private static string Category(string note) =>
+        note.StartsWith("Free until ") || note.StartsWith("Provider expiry") || note.StartsWith("Retires ") || note.StartsWith("Replacement ") ? "expirations"
+        : note == EndpointPrices.Estimate || note.StartsWith("Pricing ") || note.StartsWith("Preserved existing schedule")
+            || note.StartsWith("No exact published") ? "pricing" : "notices";
+
+    private static bool Removal(Outcome row) => row.Success && row.Result.StartsWith("remove permanently");
+
+    private static bool Changed(Outcome row) => row.Changes?.Length > 0 || row.Result.StartsWith("disable") || Removal(row);
+
+    internal static string[] SyncLines(Outcome[] rows, bool preview = false)
     {
+        int failed = rows.Count(r => !r.Success), changed = rows.Count(r => r.Success && Changed(r));
         var lines = new List<string> {
-            $"{rows.Length} checked · {rows.Count(r => r.Changes?.Length > 0)} with field changes · {rows.Count(r => !r.Success)} failed"
+            $"{rows.Length} checked · {changed} {(preview ? "to change" : "changed")} · {rows.Length - changed - failed} unchanged · {failed} failed"
         };
-        foreach (var row in rows.OrderBy(r => r.Success))
+        int removals = rows.Count(Removal);
+        if (removals > 0) lines.Add($"Permanent removals   {removals} · {(preview ? "Cannot be undone" : "Verified")}");
+        if (rows.Any(r => r.Changes?.Any(f => f.Billing) == true && r.Notes?.Contains(EndpointPrices.Estimate) == true))
+            lines.Add("Estimated prices use the highest published rates per million tokens.");
+        foreach (var row in rows.OrderByDescending(Removal).ThenBy(r => r.Success))
         {
-            if (row.Success && row.Result == "unchanged · Present" && row.Changes?.Length == 0 && row.Absences == 0) continue;
-            lines.Add($"{row.Alias ?? row.Target}   {row.Result}");
-            lines.AddRange(Differences(row.Changes ?? []));
+            var warnings = (row.Notes ?? []).Where(n => Category(n) == "notices").ToArray();
+            if (row.Success && !Changed(row) && row.Result == "unchanged · Present" && warnings.Length == 0) continue;
+            lines.Add("");
+            lines.Add(row.ModelTitle ?? row.Alias ?? row.Target);
+            if (!row.Success || row.Result is not ("update · Present" or "unchanged · Present")) lines.Add("  " + row.Result);
+            if (Removal(row))
+            {
+                lines.Add("  Alias   " + row.Alias);
+                lines.Add("  Deployment ID   " + row.Target);
+            }
+            lines.AddRange(Differences(row.Changes ?? []).Select(l => "  " + l));
+            lines.AddRange(warnings);
         }
-        foreach (var group in rows.SelectMany(r => (r.Notes ?? []).Select(note => (note, model: r.Alias ?? r.Target)))
-            .GroupBy(item => item.note))
+        return [.. lines];
+    }
+
+    private Choice[] SyncReviews(Outcome[] rows)
+    {
+        List<Choice> choices = [];
+        foreach (string category in new[] { "pricing", "expirations", "notices" })
         {
-            lines.Add(group.Key);
-            lines.Add("  " + string.Join(", ", group.Select(item => item.model)));
+            var items = rows.Where(r => r.Notes?.Any(n => Category(n) == category) == true).ToArray();
+            if (items.Length == 0) continue;
+            string title = "Review " + category;
+            choices.Add(new(category, $"{title}   {items.Length}", () => nav.Push(() => new(title,
+                items.Select(row =>
+                {
+                    var reasons = row.Notes!.Where(n => Category(n) == category).ToArray();
+                    string path = row.Alias ?? row.Target;
+                    var binding = deployments.FirstOrDefault(b => b.Row.Id == row.Target);
+                    string name = binding == null ? path : Deployment.Text(binding.Row.Info, Metadata.DisplayNameField) ?? path;
+                    if (binding?.Provider is { } provider) name = DisplayTitles.BaseTitle(name, provider);
+                    string reason = reasons[0] == EndpointPrices.Estimate ? row.RateSummary ?? "Highest rates" : reasons[0];
+                    string[] rates = row.RateSummary != null && category == "pricing" ? [row.RateSummary + " per million tokens"] : [];
+                    return new Choice(row.Target, $"{Frame.Cell(name, 32)}  {Frame.Cell(row.Provider, 14)}  {reason}",
+                        () => nav.Message(name, [path, .. reasons, .. rates, .. Differences(row.Changes ?? [])]), path);
+                }), Header: $"{Frame.Cell("Model", 32)}  {Frame.Cell("Provider", 14)}  Reason / USD per million"), results: true)));
         }
-        return lines.ToArray();
+        return [.. choices];
     }
 
     private void Finished(Outcome[] results)
@@ -242,16 +299,18 @@ internal sealed partial class Tui
         {
             if (preview.Length == 0) { nav.Message("Sync", "No models included in sync."); return; }
             var scopeIds = preview.Where(p => p.Success).Select(p => p.Target).ToHashSet();
-            var lines = SyncLines(preview);
+            var lines = SyncLines(preview, preview: true);
             if (preview.All(p => !p.Success)) { nav.Message("Sync unavailable", lines); return; }
             string scope = provider == null ? "" : " on " + files.Providers[provider].Definition.DisplayName;
-            nav.Confirm($"Sync {scopeIds.Count} {(scopeIds.Count == 1 ? "model" : "models")}{scope}?", lines, "Run sync",
+            nav.Confirm($"Sync {scopeIds.Count} {(scopeIds.Count == 1 ? "model" : "models")}{scope}?", lines, preview.Any(Removal) ? $"Run sync and permanently remove {preview.Count(Removal)}" : "Run sync",
                 () => Run("Synchronizing models", ct => manager.Sync(false, scopeIds, ct, preview, provider), results =>
                 {
                     Reload();
                     var all = results.Concat(preview.Where(p => !p.Success)).ToArray();
-                    nav.Message(all.All(r => r.Success) ? "Sync complete" : "Sync incomplete", SyncLines(all));
-                }, FailedWrite));
+                    var reviews = SyncReviews(all);
+                    nav.Push(() => new(all.All(r => r.Success) ? "Sync complete" : "Sync incomplete",
+                        [new("back", "Back", nav.Back), .. reviews], SyncLines(all)));
+                }, FailedWrite), reviews: SyncReviews(preview));
         });
     }
 

@@ -50,7 +50,7 @@ internal sealed partial class Manager
         state.Save(settings);
     }
 
-    private async Task Write(State state, Plan plan, CancellationToken token)
+    private async Task Write(State state, Plan plan, CancellationToken token, bool retirement = false)
     {
         var id = plan.Id;
         var history = plan.History;
@@ -62,9 +62,9 @@ internal sealed partial class Manager
         if (state.Pending.ContainsKey(id)) throw new ConfigurationError("Review the pending write before continuing.");
 
         settings.CheckCurrent();
-        var files = remove ? ProviderFiles.Load(settings.Providers) : Definitions(settings);
+        var files = remove && !retirement ? ProviderFiles.Load(settings.Providers) : Definitions(settings);
         var routes = new Routes(files, state);
-        if (!remove)
+        if (!remove || retirement)
         {
             var provider = Enabled(files, plan.Provider);
             string scope = path || providerChange || plan.Kind is ActionKind.Enable or ActionKind.Disable
@@ -101,6 +101,8 @@ internal sealed partial class Manager
             if (!Changes.Same(plan.Row, current)) throw new ConfigurationError(Changed);
             if (remove)
             {
+                if (retirement && (!settings.AutoRemoveRetired || routes.Bind(current) is not { Included: true } bound
+                    || bound.Provider?.Id != plan.Provider)) throw new ConfigurationError(Changed);
                 if (!current.CanRemove || !inventory!.Any(r => Changes.Same(current, r))) throw new ConfigurationError(Changed);
             }
             else
@@ -191,7 +193,7 @@ internal sealed partial class Manager
             if (history.Since == default) history = history with { Since = pending.Started };
             if (pending.Action == ActionKind.Enable) history = history with { Presence = null, AutoBlocked = false, Status = "Enabled manually" };
             if (pending.Action == ActionKind.Disable) history = history with { AutoBlocked = false, Status = "Disabled manually" };
-            if (pending.Action == ActionKind.AutoDisable) history = history with { AutoBlocked = true, Status = "Disabled after confirmed absences" };
+            if (pending.Action == ActionKind.AutoDisable) history = history with { AutoBlocked = true };
             if (pending.Decision != null) state.Decisions[Registry.Key(history.Provider, history.Route)] = pending.Decision;
             state.Deployments[pending.Target] = history;
         }

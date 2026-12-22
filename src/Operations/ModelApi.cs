@@ -89,7 +89,7 @@ internal sealed partial class ModelApi(HttpClient http, Settings settings, Func<
                 && response.Headers.Age.GetValueOrDefault() <= TimeSpan.Zero
                 && (!response.Headers.TryGetValues("Link", out var links) || !links.Any(value =>
                     value.Contains("next", StringComparison.OrdinalIgnoreCase))));
-        var result = Litectl.Catalog.Normalize(provider, json);
+        var result = Litectl.Catalog.Normalize(provider, json) with { FreshResponse = wholeResponse };
         if (result.ObservedIds.Count == 0)
             throw new ConfigurationError("The upstream catalog is empty.");
         if (!wholeResponse || provider.Catalog.Completeness is not { } completeness)
@@ -107,6 +107,19 @@ internal sealed partial class ModelApi(HttpClient http, Settings settings, Func<
     {
         if (provider.ModelDetails is null)
             return model;
+        if (provider.Diagnostics?.EndpointPricing is { } format)
+        {
+            try
+            {
+                var endpoint = await Fetch(provider, model.Id, cancellation);
+                return EndpointPrices.Read(model, endpoint, format == "openrouter");
+            }
+            catch (Exception e) when (e is ApiError or ConfigurationError)
+            {
+                cancellation.ThrowIfCancellationRequested();
+                return EndpointPrices.Unknown(model);
+            }
+        }
         JsonElement data = await Fetch(provider, model.Id, cancellation);
         if (data.ValueKind != JsonValueKind.Object)
             throw new ConfigurationError("The upstream model detail response is not an object.");

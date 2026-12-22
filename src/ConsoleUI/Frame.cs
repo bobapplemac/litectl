@@ -92,6 +92,7 @@ internal static partial class Frame
             if (nav.MaxScroll > 0) Line(r, $"[PgUp/PgDn] Lines {page.Scroll + 1}-{page.Scroll + nav.BodyHeight} of {body.Length}", Dim);
             var table = view.List != null ? new DeploymentTable(choices, page.Index, width, end - r - 1, view.Selected) : null;
             if (table != null) Line(r, table.Header, Bold);
+            else if (view.Header != null) Line(r, view.Header, Bold);
             r++;
             int extra = table?.ExpandSelection == true ? 1 : 0;
             nav.Visible = Math.Max(1, (end - r - extra) / (table?.Height ?? 1));

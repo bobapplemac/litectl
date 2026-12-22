@@ -101,7 +101,7 @@ internal sealed class BrowseCache(Settings settings, ModelApi api)
             {
                 var result = await api.Catalog(manifest.Definition, token);
                 // Browse data can never prove a disappearance, even on the first read.
-                return result with { HasCompleteEnvelope = false };
+                return result with { HasCompleteEnvelope = false, FreshResponse = false };
             }, token);
         }
         catch (ConfigurationError e) { return new(null, Error: e.Message); }

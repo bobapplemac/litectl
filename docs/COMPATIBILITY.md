@@ -61,3 +61,11 @@ The console and CLI ran as self-contained executables. Synthetic data and throwa
 ### Limits
 
 Real provider inference, billing, context enforcement, production permissions, native ARM64 hardware, Paseo, team routes and multi-replica consistency remain unverified. Discovery metadata can describe a model that the selected account cannot call. There was no public release or change to a production installation during these checks.
+
+## Endpoint pricing and clearing
+
+In a disposable isolated LiteLLM 1.112.2 and PostgreSQL 16.11 lab, a temporary admin virtual key created two synthetic database deployments. PATCH of `litellm_params.input_cost_per_token` to null removed the explicit parameter. Targeted GET returned an effective input rate in `model_info` of 0.0000025 for `openai/gpt-4o` and zero for an unknown route. Explicit zero survived as zero on both. A second null restored each fallback. The other rate stayed intact. This tests discovery, not the amount billed on inference. No automatic clearing is performed.
+
+Public [OpenRouter endpoint data](https://openrouter.ai/api/v1/models/deepseek/deepseek-v4.1-flash-1214/endpoints) exposed per-token prices and overrides across 66 endpoints for the sampled route. The highest input and output were $0.90 and $3.65 per million tokens. [OpenUncensored model detail](https://api.openuncensored.com/v1/models/deepseek-v4.1-flash-1214-uncensored) exposed seven providers and maxima of $0.40 and $1.40 per million. Both are snapshots. Listing data alone was insufficient. This supersedes the earlier omission of OpenUncensored rates. No provider account, inference or payment was used for these public checks.
+
+A read-only preview of 26 development models found 17 endpoint estimates and 15 changed models. No live model changes were applied. Expiry, opt-in retirement removal, stale evidence, sibling preservation and interrupted writes are covered with synthetic HTTP fixtures. The underlying block and single-ID removal contracts were tested separately in the disposable lab.

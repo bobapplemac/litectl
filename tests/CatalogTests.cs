@@ -5,7 +5,7 @@ namespace Litectl.Tests;
 public abstract class Temporary : IDisposable
 {
     protected readonly string Folder = Directory.CreateTempSubdirectory("litectl-test-").FullName;
-    private protected Settings Config => Settings.Defaults(Path.Combine(Folder, "settings.toml")).With("litellm.management_key", "synthetic-management");
+    private protected virtual Settings Config => Settings.Defaults(Path.Combine(Folder, "settings.toml")).With("litellm.management_key", "synthetic-management");
     public void Dispose() { Directory.Delete(Folder, recursive: true); GC.SuppressFinalize(this); }
 }
 
@@ -160,7 +160,7 @@ public class CatalogTests : Temporary
         Config.Save();
         File.SetUnixFileMode(settings.FilePath, Disk.Private | UnixFileMode.OtherRead);
         Assert.Throws<ConfigurationError>(() => Settings.Load(settings.FilePath));
-        Assert.Throws<ConfigurationError>(() => Config.With("sync.missing_model_confirmations",1));
+        Assert.Throws<ConfigurationError>(() => Config.With("sync.missing_model_confirmations",0));
         Assert.Throws<ConfigurationError>(() => Config.With("schedule.cron","@daily command"));
     }
 }

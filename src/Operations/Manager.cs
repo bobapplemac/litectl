@@ -6,6 +6,10 @@ internal sealed record Outcome(string Target, string Provider, bool Success, str
     // Bind a TUI preview to the exact live route and provider scope, even on its first sync.
     [System.Text.Json.Serialization.JsonIgnore]
     public string? PreviewKey { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? ModelTitle { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? RateSummary { get; init; }
 }
 
 internal sealed record Intent(ActionKind Kind, string Target, string? Provider = null, ModelName? Name = null, string? NewId = null);
@@ -148,6 +152,7 @@ internal sealed partial class Manager(Settings settings, ModelApi api)
                     Evidence = "Published alias. Retain exact route and leave serving metadata unchanged."
                 };
             if (offer == null) throw new ConfigurationError("No eligible live offering for this exact route.");
+            if (add && offer.Model.Expired) throw new ConfigurationError("This route or its published price has expired. Check the provider.");
             if (!offer.Synthetic) offer = offer with { Model = await api.Details(provider, offer.Model, token) };
             var candidate = offer;
             offer = state.Apply(candidate) with { IncludeLab = settings.IncludeLab };

@@ -32,6 +32,7 @@ A self-contained review binary needs no SDK. Put it in its own writable director
 | Up / Down / Enter | Move and open |
 | 1–9, 0 | Open a visible choice in a single-choice menu of up to ten items. 0 selects the tenth. |
 | / | Search a menu. In a results list just type, including digits and spaces. |
+| F2 / F3 / F4 in Catalog | Sort, filter or refresh. Enter compares provider offerings. |
 | F2 / F3 / F4 in View models | Sort, filter or select models for sync |
 | Space / Ctrl+A / Enter in batch selection | Toggle one row, toggle all matches, review the selection |
 | PgUp / PgDn | Scroll details or page through results |
@@ -73,7 +74,9 @@ litectl sync
 litectl update --check
 ```
 
-Sync, status and doctor accept `--json`. A partial sync returns a nonzero exit status. The default absence policy requires prior exact presence and at least two independently verified complete absences. It never deletes a deployment or re-enables one automatically.
+Sync, status and doctor accept `--json`. A partial sync returns a nonzero exit status. New configurations disable a model after its first verified complete absence following confirmed exact presence. Existing confirmation counts are respected. A confirmed expired free route or retirement can disable a model on the next sync. Automatic re-enabling is never performed. **Permanent removal for explicit retirement is opt-in and off by default.** [Review the sync policy](docs/OPERATIONS.md#authoritative-sync) before enabling cron.
+
+For OpenRouter and OpenUncensored, sync uses the highest published endpoint rate in each supported token category. These estimates can overstate costs and affect LiteLLM budgets. Check **Review pricing** in the preview.
 
 ## Reference
 

@@ -1,6 +1,6 @@
 namespace Litectl;
 
-internal sealed record Availability(SyncRecord History, string Message, bool ShouldBlock);
+internal sealed record Availability(SyncRecord History, string Message, bool ShouldBlock, bool ShouldRemove = false);
 
 internal sealed record CatalogRead(Manifest Manifest, string Scope, CatalogSnapshot Catalog, string? Inconclusive)
 {
@@ -29,8 +29,22 @@ internal sealed record CatalogRead(Manifest Manifest, string Scope, CatalogSnaps
 
         if (Catalog.ObservedIds.Contains(route))
         {
-            bool eligible = Catalog.Exact(route) != null;
-            bool returned = history.Presence?.Absences > 0 || history.AutoBlocked && history.Status == "Disabled after confirmed absences";
+            var model = Catalog.Exact(route);
+            bool eligible = model != null;
+            bool retired = CatalogModel.Past(model?.Retirement);
+            bool expired = provider.Diagnostics?.ExpiryPath == "$.expiration_date" && CatalogModel.Past(model?.Expiry);
+            if (retired || expired || model is { FreeRoute: true, Expired: true })
+            {
+                bool fresh = Catalog.FreshResponse && (provider.Catalog.Completeness == null || Inconclusive == null);
+                if (retired && fresh && settings.AutoRemoveRetired && row.CanWrite)
+                    return new(history, $"Explicit retirement {model!.Retirement}", false, true);
+                string reason = retired ? "Route retired" : expired ? "Route expired" : "Free route expired";
+                string? skip = row.Blocked == true ? "already disabled" : !enabled ? "automatic disabling off"
+                    : !fresh ? "unverified response"
+                    : row.Blocked == null ? "block status unknown" : null;
+                return new(history with { Presence = null }, skip == null ? reason : $"{reason} · {skip}", skip == null);
+            }
+            bool returned = history.Presence?.Absences > 0 || history.AutoBlocked;
             var observed = enabled && eligible && Inconclusive == null ? new Presence(Scope, 0, DateTimeOffset.UtcNow)
                 : history.Presence is { } p ? p with { Absences = 0 } : null;
             string result = !eligible ? "Present but ineligible" : returned ? "Returned" : "Present";

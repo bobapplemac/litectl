@@ -129,7 +129,7 @@ internal sealed partial class Manager
         {
             var provider = read.Manifest.Definition;
             var model = read.Catalog.Exact(original.Route);
-            if (model != null) model = await api.Details(provider, model, token);
+            if (model is { Expired: false }) model = await api.Details(provider, model, token);
 
             // A previously accepted title remains authoritative. On discovery, take only a definite match.
             var title = original.Name;
@@ -153,22 +153,26 @@ internal sealed partial class Manager
             var (row, original, read, model, title, review) = target;
             var availability = read.Check(original, row, settings);
             var display = title == null ? null : titles.Format(title.Title, read.Manifest.Definition);
-            var changes = Changes.Build(row, display, model);
-            if (review || title == null)
+            var changes = availability.ShouldRemove || availability.ShouldBlock ? Changes.None : Changes.Build(row, display, model);
+            if (!availability.ShouldRemove && (review || title == null))
                 changes = changes with { Notes = [.. changes.Notes, review
                     ? "Identity changed. Review the name in Models. Public alias preserved."
                     : "No confirmed title. Existing name and alias preserved."] };
 
             bool patch = changes.Delta.Length > 0;
-            string action = availability.ShouldBlock ? (patch ? "update and disable" : "disable") : patch ? "update" : "unchanged";
+            string action = availability.ShouldRemove ? "remove permanently" : availability.ShouldBlock ? "disable"
+                : patch ? "update" : "unchanged";
             string status = action + " · " + availability.Message;
             var projection = new Outcome(row.Id, original.Provider, true, status, changes.Delta, changes.Notes,
                 availability.History.Presence?.Absences ?? 0, row.Alias)
             {
+                ModelTitle = display ?? Deployment.Text(row.Info, Metadata.DisplayNameField),
+                RateSummary = model is { Expired: false } && changes.Notes.Contains(EndpointPrices.Estimate)
+                    ? EndpointPrices.Summary(model.Pricing) : null,
                 PreviewKey = Disk.Hash(JsonSerializer.Serialize(new
                 {
                     original.Fingerprint, original.Route, read.Scope, row.Blocked,
-                    Siblings = availability.ShouldBlock
+                    Siblings = availability.ShouldBlock || availability.ShouldRemove
                         ? Routes.Siblings(rows, row).OrderBy(r => r.Id, StringComparer.Ordinal)
                             .Select(r => new { r.Id, Hash = Routes.Sibling(r) }).ToArray()
                         : null
@@ -179,22 +183,27 @@ internal sealed partial class Manager
                 && JsonSerializer.Serialize(a) == JsonSerializer.Serialize(projection)))
                 throw new ConfigurationError(Changed);
 
+            if (availability.ShouldRemove)
+            {
+                var remove = new Plan(new(ActionKind.Remove, row.Id, original.Provider), row, original, row.Alias,
+                    Changes.None, Routes.Siblings(rows, row), read.Scope);
+                await Write(state, remove, token, retirement: true);
+                return projection;
+            }
+
             var history = availability.History with { Name = title, Status = status, LastVerified = DateTimeOffset.UtcNow };
             if (patch)
             {
                 var update = new Plan(new(ActionKind.Sync, row.Id), row, history, row.Alias, changes, [], read.Scope);
                 await Write(state, update, token);
             }
-            if (availability.ShouldBlock)
+            else if (availability.ShouldBlock)
             {
-                var current = patch ? await api.Read(row.Id, token) : row;
-                if (current.Blocked != false || current.Alias != row.Alias || Routes.Fingerprint(current) != original.Fingerprint)
-                    throw new ConfigurationError("Block skipped. Target changed since inspection.");
-                var disable = new Plan(new(ActionKind.AutoDisable, row.Id), current, history, row.Alias,
+                var disable = new Plan(new(ActionKind.AutoDisable, row.Id), row, history, row.Alias,
                     Changes.None, Routes.Siblings(rows, row), read.Scope);
                 await Write(state, disable, token);
             }
-            else if (!patch) state.Deployments[row.Id] = history;
+            else state.Deployments[row.Id] = history;
             return projection;
         }
     }

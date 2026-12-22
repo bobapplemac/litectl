@@ -68,6 +68,12 @@ internal sealed class FakeGateway : HttpMessageHandler
             if (uri.Host == "models.dev") return Json(JsonNode.Parse(Fixture("registry"))!);
             if (uri.Host == "huggingface.co") return Json(new { id = "org/weights", api_key = "secret-hf" });
             if (DenyCatalog) return Denied();
+            if (path.EndsWith("/endpoints"))
+            {
+                string id = Uri.UnescapeDataString(path["/api/v1/models/".Length..^"/endpoints".Length]);
+                var pricing = Models.FirstOrDefault(m => m?["id"]?.GetValue<string>() == id)?["pricing"];
+                return Json(new { data = new { id, endpoints = new[] { new { pricing } } } });
+            }
             var result = Json(new { data = Models, total_count = Total ?? Models.Count, links = new { next = (string?)null }, secret = "secret-catalog" });
             if (Stale) result.Headers.Age = TimeSpan.FromSeconds(60);
             return result;

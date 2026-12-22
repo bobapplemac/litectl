@@ -5,6 +5,8 @@ namespace Litectl.Tests;
 
 public class SyncTests : ManagerTests
 {
+    private protected override Settings Config => base.Config.With("sync.missing_model_confirmations", 2);
+
     private async Task<Outcome> Sync(bool dry = false) => Assert.Single(await Manager.Sync(dry, null, default));
     private async Task Start()
     {
@@ -138,7 +140,7 @@ public class SyncTests : ManagerTests
         var results = await Manager.Sync(false, null, default);
         Assert.False(results.Single(x => x.Target == "a").Success);
         Assert.True(results.Single(x => x.Target == "b").Success);
-        Assert.Single(Gateway.Calls, c => c.Contains("/api/v1/models"));
+        Assert.Single(Gateway.Calls, c => c == "GET /api/v1/models");
         Assert.Equal("PATCH /model/b/update", Assert.Single(Gateway.Writes));
     }
 

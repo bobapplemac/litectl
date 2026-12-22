@@ -57,9 +57,11 @@ internal static class ProviderSchema
                         }),
                         If(new JsonObject { ["not"] = Value("type", "none") }, Required("source")));
                 }
+                if (type == typeof(DiagnosticDefinition))
+                    properties["endpointPricing"]!["enum"] = Array(null, "openrouter", "openuncensored");
                 if (type == typeof(SyncDefinition))
                 {
-                    properties["missingModelConfirmations"]!["minimum"] = 2;
+                    properties["missingModelConfirmations"]!["minimum"] = 1;
                     properties["missingModelConfirmations"]!["maximum"] = 100;
                 }
                 if (type == typeof(MatchingDefinition))

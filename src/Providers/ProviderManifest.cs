@@ -35,7 +35,7 @@ internal sealed record Variant(string Suffix, string Label, string Category, str
 internal sealed record SyncDefinition(bool Enabled = true, bool? AutoDisableMissingModels = null, int? MissingModelConfirmations = null);
 internal sealed record MatchingDefinition(string[]? AlternateIdPaths = null, string? AliasIdsPath = null);
 internal sealed record DiagnosticDefinition(string? ExpiryPath = null, string? ConditionalPricingPath = null,
-    string? RetirementPath = null, string? ReplacementPath = null);
+    string? RetirementPath = null, string? ReplacementPath = null, string? EndpointPricing = null);
 internal sealed record MappingRule(string? Path = null, string[]? Coalesce = null,
     string? Type = null, string? Contains = null, bool? Exists = null,
     Dictionary<string, JsonElement>? EnumMap = null, decimal? Multiply = null, decimal? Divide = null,
@@ -173,7 +173,7 @@ internal static partial class ProviderManifest
             "modelTemplate must be {modelId} or the configured adapter followed by /{modelId}.");
         Require(d.LiteLlm.CredentialName is null || !string.IsNullOrWhiteSpace(d.LiteLlm.CredentialName)
             && !d.LiteLlm.CredentialName.Any(char.IsControl) && !d.LiteLlm.CredentialName.Contains("${", StringComparison.Ordinal), "credentialName must be a nonempty literal name.");
-        Require(d.Sync.MissingModelConfirmations is null or >= 2 and <= 100, "Use 2 to 100 confirmations.");
+        Require(d.Sync.MissingModelConfirmations is null or >= 1 and <= 100, "Use 1 to 100 confirmations.");
         if (d.Identity is { } paths)
         {
             foreach (string? path in new[] { paths.TitlePath, paths.DeveloperPath, paths.WeightsPath, paths.BasePath })
@@ -195,6 +195,8 @@ internal static partial class ProviderManifest
         Require(d.Matching?.AliasIdsPath is not { } aliasPath || IsPath(aliasPath), "Invalid matching.aliasIdsPath.");
         if (d.Diagnostics is { } diagnostics)
         {
+            Require(diagnostics.EndpointPricing is null || d.ModelDetails != null && diagnostics.EndpointPricing is "openrouter" or "openuncensored",
+                "Endpoint pricing requires a supported format and modelDetails.");
             Require(diagnostics.RetirementPath is null || IsPath(diagnostics.RetirementPath), "Invalid retirement path.");
             Require(diagnostics.ReplacementPath is null || IsPath(diagnostics.ReplacementPath), "Invalid replacement path.");
             Require(diagnostics.ExpiryPath is null || IsPath(diagnostics.ExpiryPath), "Invalid diagnostics.expiryPath.");

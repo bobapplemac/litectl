@@ -7,7 +7,7 @@ internal sealed record Choice(string Id, string Label, Action Open, string? Keyw
 
 internal sealed record View(string Title, IEnumerable<Choice> Choices, IEnumerable<string>? Lines = null,
     string? Hint = null, Action? Apply = null, string? Crumb = null, DeploymentList? List = null,
-    HashSet<string>? Selected = null);
+    HashSet<string>? Selected = null, Action? FilterMenu = null, Action? Refresh = null, string? Header = null);
 
 internal sealed class Page(Func<View> content, bool results = false, bool confirm = false)
 {
@@ -173,11 +173,11 @@ internal sealed class Navigation(params Page[] roots)
     public void Message(string title, params string[] lines) =>
         Push(() => new(title, [], lines, "[PgUp/PgDn] Scroll  [Esc] Back  [Ctrl+C] Quit"));
 
-    public void Confirm(string title, string[] details, string action, Action accept, Choice? alternative = null)
+    public void Confirm(string title, string[] details, string action, Action accept, Choice? alternative = null, Choice[]? reviews = null)
     {
         pages[Tab].Push(new(() => new(title,
             [new("cancel", "Cancel", Back), new("accept", action, () => { Back(); accept(); }),
-             .. alternative == null ? Array.Empty<Choice>() : [alternative with { Open = () => { Back(); alternative.Open(); } }]], details), confirm: true));
+             .. alternative == null ? Array.Empty<Choice>() : [alternative with { Open = () => { Back(); alternative.Open(); } }], .. reviews ?? []], details), confirm: true));
     }
 
     public void Ask(string title, string initial, Action<string> next, bool secret = false, params string[] lines)
@@ -235,6 +235,8 @@ internal sealed class Navigation(params Page[] roots)
 
         var page = Page;
         var view = page.Content();
+        if (key.Code == TerminalKey.F3 && view.FilterMenu != null) { view.FilterMenu(); return; }
+        if (key.Code == TerminalKey.F4 && view.Refresh != null) { view.Refresh(); return; }
         if (view.List is { } list)
         {
             if (key.Code == TerminalKey.F2) { list.Sort(); return; }

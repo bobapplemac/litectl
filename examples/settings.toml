@@ -13,10 +13,12 @@ include_lab = true
 [sync]
 # Append the provider to LiteLLM display names. Choose always or duplicates.
 provider_suffix = "always"
-# Disable only after confirmed absence in complete fresh catalogs.
+# Disable confirmed missing models and explicitly expired routes.
 auto_disable_missing_models = true
-# Consecutive qualifying absences before blocking. Range 2–100.
-missing_model_confirmations = 2
+# Permanently remove included models only on explicit confirmed retirement. Applies to scheduled sync.
+auto_remove_retired_models = false
+# Consecutive qualifying absences before blocking. Range 1–100.
+missing_model_confirmations = 1
 
 [cache]
 # Browsing cache lifetime in hours. Sync always fetches fresh data. Range 1–8760.

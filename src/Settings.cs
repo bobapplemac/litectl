@@ -20,8 +20,9 @@ internal sealed class Settings
         new("litellm.management_key", "", "Dedicated management key or a single environment reference. Keep this file private (0600)."),
         new("naming.include_lab", true, "Include the lab in new or explicitly renamed LiteLLM model paths. Sync preserves existing aliases."),
         new("sync.provider_suffix", "always", "Append the provider to LiteLLM display names. Choose always or duplicates."),
-        new("sync.auto_disable_missing_models", true, "Disable only after confirmed absence in complete fresh catalogs."),
-        new("sync.missing_model_confirmations", 2, "Consecutive qualifying absences before blocking.", 2, 100),
+        new("sync.auto_disable_missing_models", true, "Disable confirmed missing models and explicitly expired routes."),
+        new("sync.auto_remove_retired_models", false, "Permanently remove included models only on explicit confirmed retirement. Applies to scheduled sync."),
+        new("sync.missing_model_confirmations", 1, "Consecutive qualifying absences before blocking.", 1, 100),
         new("cache.refresh_interval_hours", 24, "Browsing cache lifetime in hours. Sync always fetches fresh data.", 1, 8760),
         new("schedule.enabled", false, "Desired cron status. Only an explicit action in Settings installs a job."),
         new("schedule.cron", "0 3 * * *", "Five cron time fields in host local time."),
@@ -44,6 +45,7 @@ internal sealed class Settings
     public bool IncludeLab => Get<bool>("naming.include_lab");
     public string ProviderSuffix => Get<string>("sync.provider_suffix");
     public bool AutoDisable => Get<bool>("sync.auto_disable_missing_models");
+    public bool AutoRemoveRetired => Get<bool>("sync.auto_remove_retired_models");
     public int Threshold => Get<int>("sync.missing_model_confirmations");
     public TimeSpan CacheLifetime => TimeSpan.FromHours(Get<int>("cache.refresh_interval_hours"));
     public string Accent => Get<string>("appearance.accent");

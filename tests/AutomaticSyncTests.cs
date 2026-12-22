@@ -5,6 +5,8 @@ namespace Litectl.Tests;
 
 public class AutomaticSyncTests : ManagerTests
 {
+    private protected override Settings Config => base.Config.With("sync.missing_model_confirmations", 2);
+
     [Fact]
     public async Task FreshInventoryIsTheDefaultAndSyncDoesNotRename()
     {
@@ -32,7 +34,7 @@ public class AutomaticSyncTests : ManagerTests
         var second = await Manager.Sync(false, null, default);
         Assert.Equal(2, second.Length);
         Assert.All(second, r => Assert.True(r.Success, r.Result));
-        Assert.Single(Gateway.Calls, c => c.Contains("/api/v1/models"));
+        Assert.Single(Gateway.Calls, c => c == "GET /api/v1/models");
         Assert.Equal("PATCH /model/later/update", Assert.Single(Gateway.Writes));
     }
 
