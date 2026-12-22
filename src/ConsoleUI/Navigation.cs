@@ -241,7 +241,7 @@ internal sealed class Navigation(params Page[] roots)
             return;
         }
         if (!page.Confirm && !key.Paste && key.Text == "/") { page.Searching = true; return; }
-        if (!page.Searching && AtRoot && !key.Paste && key.Text is "q" or "Q") { Quit = true; return; }
+        if (!page.Searching && !key.Paste && key.Text is "q" or "Q") { Quit = true; return; }
 
         var view = page.Content();
         var choices = page.Filter(view);

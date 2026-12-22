@@ -38,6 +38,10 @@ public class NavigationTests
         nav = Build();
         nav.Handle(Key.TextKey("q"));
         Assert.True(nav.Quit);
+        nav = Build();
+        nav.Push(() => new("Details", []));
+        nav.Handle(Key.TextKey("Q"));
+        Assert.True(nav.Quit);
     }
 
     [Fact]

@@ -83,10 +83,10 @@ internal static class Frame
                 string number = page.Searching || page.Confirm ? "" : i < 9 ? $"{i + 1}  " : "   ";
                 Line(r++, (focus ? "> " : "  ") + number + choices[i + page.Top].Label, focus ? Bold + accent : "");
             }
-            footer = page.Confirm ? "Up/Down select   Enter confirm   Esc cancel"
+            footer = page.Confirm ? "Up/Down select   Enter confirm   Esc cancel   Q quit"
                 : page.Searching ? "Type to filter   Enter open   Esc clear/back   Tab switch"
                 : nav.AtRoot ? "1-9 / Enter   / search   Tab / Shift+Tab   Esc confirm quit   Q quit"
-                : "1-9 choose   / search   Enter open   Esc back   Tab switch";
+                : "1-9 choose   / search   Enter open   Esc back   Tab switch   Q quit";
             if (view.Hint != null && !page.Searching) footer = view.Hint;
             if (n > nav.Visible) footer = $"{page.Index + 1}/{n}   " + footer;
         }
