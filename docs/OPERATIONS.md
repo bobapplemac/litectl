@@ -8,10 +8,14 @@ Use a test gateway first. The management target tested for this beta was LiteLLM
 2. Open `litectl`. Choose **Connect to LiteLLM** and enter the gateway URL and a dedicated revocable management key. Enter checks inventory access before saving. Use HTTPS or an explicitly trusted private HTTP address. Do not use a master key. Each gateway change requires a new key selection.
 3. Run `litectl doctor`. Check access to `GET /model/info`, targeted reads and named credential lookups. Permission for a concrete ID can differ from permission for a newly created one. Inventory is key-scoped. Provide full visibility of the global deployments you intend to manage. Verify write grants independently on a test target. Doctor never writes or sends inference.
 4. Check **Providers**. A verified name establishes visibility of a named credential. It does not verify the key inside it. Associate a different primary name for new deployments if needed. Existing rows continue using the exact credential already bound to them.
-5. Under **Deployments**, inspect **Unmanaged** rows. Preview one adoption first. For a batch, choose **Select deployments to adopt**, use Space and F2, and review every eligible row and skip. Adoption standardizes the public alias and display title in place. A renamed alias may break existing sessions, scripts, clients and key model lists. Billing fields may change.
-6. Check the new alias, model ID, credential, capabilities, limits and rates. Run `litectl sync --dry-run`. Verify downstream discovery using an inference-scoped client key. Only then enable cron.
+5. Open **Deployments → All visible deployments**. Every supported global database deployment is included by default, including those added through LiteLLM. Choose **Exclude from sync** on a row to keep its fields under manual control. The **Excluded from sync** filter helps you find it again.
+6. Run `litectl sync --dry-run`. Check the target IDs, titles, limits, capabilities and rates. Ordinary sync keeps existing aliases. For optional renames choose **Review canonical name and alias** on a deployment or **Review names in bulk** with Space and F2. Renaming can break sessions, scripts and key allowlists. Verify downstream discovery using an inference-scoped key before enabling cron.
 
-The predecessor's provider tag can help recognize a route. It conveys no ownership. Team rows, configuration-only deployments, ambiguous routes and generated models stay outside the writable scope. The console never accesses LiteLLM's database or internal encryption.
+### Upgrading from the first beta
+
+Pause scheduled sync while reviewing the change in scope. Back up settings and `data/` together. Version 1 state opens without a rewrite and retains saved decisions, associations, matching route history and interrupted operations. The next committed state change writes version 2. The previous release had no opt-out list. Its separate management step is gone. **Previously untracked or released routes are now included if supported.** Exclude any exceptions before the next real sync. Roll back the binary and its corresponding backup together.
+
+The predecessor's provider tag is a routing hint. Conflicting, team, configuration-only and generated routes cannot receive automatic metadata changes. Unrecognized routes are visible. Failed inventory access is an error even on a brand new installation. The console never accesses LiteLLM's database or internal encryption.
 
 ## Models and identities
 
@@ -19,13 +23,15 @@ Search matches canonical names, original IDs and published aliases. Selecting on
 
 A model release, provider route and LiteLLM deployment ID have different jobs. For example, a `:floor` choice keeps its routing suffix on the exact OpenRouter request and on the public alias. A synthetic choice never inherits a base listing's prices, capabilities or absence history. Routers and rolling IDs have a separate list. Providers with different weights can share a lineage while retaining their own routes and labels.
 
-Confirm or correct uncertain matches in the preview. For a manual identity, supply a lowercase `lab/model` and the complete display label, including any meaningful variant or revision. **Settings → Saved model identities** shows accepted associations. Registry disagreement requires a separate approved name migration. During a registry outage sync can still apply known metadata to the exact route. A Hugging Face lookup in offering details checks a specific declared repository and any reported base. A base repository alone establishes lineage.
+Confirm or correct uncertain matches in the preview. In **Edit lab, model and title**, use Home or Left/Right to edit a lab without retyping the model. Delete removes the next character and Ctrl+U clears the field. For a manual identity, supply a lowercase `lab/model` and the complete display label, including any meaningful variant or revision. **Settings → Saved model identities** shows accepted associations. Registry disagreement requires a separate approved name migration. During a registry outage sync can still apply known metadata to the exact route. A Hugging Face lookup in offering details checks a specific declared repository and any reported base. A base repository alone establishes lineage.
 
 ## Authoritative sync
 
 Known provider fields replace manual edits and restore cleared values. Zero, false and empty effort lists are meaningful. Unknown or invalid values preserve current fields. The confirmed display name is restored, while ordinary sync leaves the public alias, route and credentials alone. Conditional prices, incompatible pricing schedules and expired offers are reported rather than extrapolated. Combined context is the advertised context window. `max_input_tokens` carries that number for discovery. Output limits go to `max_output_tokens` and legacy `max_tokens`. Actual enforcement depends on the gateway and backend.
 
-Use **Release management** before editing managed fields manually. Release retains the current deployment, alias, metadata, credential and block status. **Disconnect** releases all managed deployments for the provider and remembers the disconnection. Reconnecting never reclaims them. Credential updates show visible dependencies. Credential deletion remains gated because the pinned API cannot guarantee complete dependency coverage.
+**Exclude from sync** and **Include in sync** update the local preference for that deployment ID. They leave LiteLLM unchanged and clear absence evidence. Inclusion takes effect at the next sync. **Disconnect** pauses a whole provider without changing its keys. Reconnecting resumes eligible routes and preserves individual exclusions. Credential updates show visible dependencies. Credential deletion remains gated because the pinned API cannot guarantee complete dependency coverage.
+
+**Remove this deployment** permanently deletes one database deployment. Open it from **Deployments → All visible deployments** and check the exact ID, alias, route, named credential and visible siblings before confirming. This also works for unsupported, excluded and disconnected providers. A team route or router may affect other clients or access rules. The gateway must grant deletion and subsequent read access. For configuration-only models edit LiteLLM's source configuration. Sync cannot delete a model.
 
 Only a committed sync advances an absence streak. Default policy is on with a threshold of two. First establish exact eligible presence on a complete fresh listing. Subsequent absences require unique raw IDs, matching total count, an explicit end marker, no positive HTTP Age, and an acceptable change in catalog size. A drop larger than the greater of one or 10% of the previous accepted count is rejected. An observed ineligible row resets the streak. Inconclusive reads cannot advance it. Among the built-ins only OpenRouter declares a completeness contract. Even there, cached or partial responses stay warning-only. A manually enabled row needs renewed exact presence. A returning model stays blocked until explicitly enabled. No automatic deletion.
 
@@ -37,13 +43,13 @@ A protected installation keeps `/opt/litectl/litectl` and the `/usr/local/bin/li
 | --- | --- |
 | `settings.toml` | Mode 0600. Keep literal management keys out of shell history. An environment reference such as `${LITELLM_MANAGEMENT_KEY}` remains unresolved on disk. |
 | `providers/` | Back up your overrides. Treat files here as trusted configuration. |
-| `data/` | Back up securely. Holds gateway-scoped JSON ownership, naming decisions, associations, pending writes and availability evidence. |
+| `data/` | Back up securely. Holds gateway-scoped exclusions, sync history, naming decisions, associations, pending writes and availability evidence. |
 | `cache/` | Disposable. Contains approved catalog and naming data. Remove with the app stopped to force a cold refresh. |
 | `logs/` | Optional rotated operational summaries. File logging defaults off. |
 
-Pause cron and close active sessions before taking a consistent backup. Preserve permissions and the settings symlink or copy its target securely. Restore the same gateway's settings and data together. A corrupt or incompatible file prevents writes. If restoring is impossible, move the affected state file aside and adopt surviving deployments again. Never copy ownership between gateways.
+Pause cron and close active sessions before taking a consistent backup. Preserve permissions and the settings symlink or copy its target securely. Restore the same gateway's settings and data together. A corrupt or incompatible file prevents writes. A missing file means a new configuration without exclusions. Keep scheduled jobs paused until you have restored the backup or recreated the exclusions and reviewed `sync --dry-run`. Never copy a state file between gateways.
 
-After a timeout or interruption check `litectl status` and **Deployments → Review pending actions**. Compare the concrete ID, alias, credential and route with LiteLLM. Verify the approved result before resuming. An uncertain removal or key rotation requires independent review. A lost acknowledgement is never grounds to repeat the write. The console can relinquish local ownership without deleting a surviving deployment. A disappeared or conflicting target stays suspended even if that ID later returns.
+After a timeout or interruption check `litectl status` and **Deployments → Review pending actions**. Compare the concrete ID, alias, credential and route with LiteLLM. Verify the approved result before resuming. An uncertain removal or key rotation requires independent review. A lost acknowledgement is never grounds to repeat the write. Clearing an unresolved action locally never deletes a deployment. A visible survivor stays excluded until explicitly included. A disappeared or conflicting target with history remains suspended for review.
 
 A local lock prevents overlapping commits sharing a data directory. It cannot exclude changes from another machine or the LiteLLM GUI. LiteLLM's pinned API has no verified conditional PATCH. Avoid concurrent edits. Use one authoritative data directory per gateway. The installer coordinates binary replacement with local mutations. Restart an open console after an upgrade.
 
@@ -57,11 +63,15 @@ Only the marked job for this executable and config is managed. A hand-written jo
 
 ## OpenCode discovery
 
-Use an inference-scoped key, separate from the litectl management key. Configure [the LiteLLM plugin](https://github.com/yuseferi/opencode-litellm#configuration) with one provider pointing at the proxy. No per-model entries are needed. The instance ID supplies the first component. This example matches the tested OpenCode 2 setup.
+If the selector shows `openrouter/lab/model` instead of a title, check the resolved OpenCode provider first. LiteLLM publishes the route as `model_name` and the title as `model_info.display_name`. The [built-in LiteLLM provider in OpenCode 2.6.6](https://github.com/anomalyco/opencode/blob/v2.6.6/packages/core/src/plugin/provider/litellm.ts#L356-L381) assigns the ID as the name. It can override the [external LiteLLM plugin](https://github.com/yuseferi/opencode-litellm#configuration), even when the plugin cache has correct titles.
+
+If you already use the external plugin on this version, insert `"-opencode.provider.litellm"` before it in your existing `plugins` array. Keep your external plugin entry, its version, other plugins, environment variables and provider settings. Use the config loaded by the OpenCode process serving the client. See [OpenCode plugin settings](https://opencode.ai/docs/plugins/). The directive disables the built-in only. Do not disable the built-in without configuring another LiteLLM provider.
+
+For a new setup, use an inference-scoped key separate from the litectl management key. No per-model entries are needed. The instance ID supplies the first component. This example shows a tested OpenCode 2 configuration.
 
 ```json
 {
-  "plugins": ["opencode-plugin-litellm@1.12.2"],
+  "plugins": ["-opencode.provider.litellm", "opencode-plugin-litellm@1.12.2"],
   "providers": {
     "litellm": {
       "name": "LiteLLM",
@@ -75,15 +85,9 @@ Use an inference-scoped key, separate from the litectl management key. Configure
 }
 ```
 
-After changing an alias, update any key allowlist, selected defaults and references. Start a new session and run `opencode models --standalone` to check discovery. A cold first invocation may exit before the background refresh finishes. Invoke it again. Permission to read `/v1/model/info` and the plugin's name-formatting setting affect the displayed result.
+After saving, restart the affected OpenCode process when it is safe to interrupt its work. For [Paseo](https://paseo.sh/docs/providers/opencode.md), check which OpenCode installation and configuration its agent uses. Changing a client setting requires no gateway renames.
 
-If a warm cache still serves an old alias, close OpenCode sessions and move the plugin's cache aside. These commands use the tested Linux cache layout.
-
-```sh
-cache="${XDG_CACHE_HOME:-$HOME/.cache}/opencode-litellm"
-if [ -d "$cache" ]; then mv "$cache" "$cache.backup.$(date +%s)"; fi
-opencode models --standalone
-opencode models --standalone
-```
-
-Check `litellm/<provider>/<lab>/<model>`, display name and context. Validate tools, effort levels, quotas and rates on your own authorized test endpoint before relying on them. [Client test details](COMPATIBILITY.md#integrated-beta-checks--2026-12-21) describe the isolated fixture and remaining limits.
+1. Verify the client key can read `/v1/model/info`. Compare `model_name` and `model_info.display_name` for one row without logging the whole response.
+2. Run `opencode models --standalone` to warm discovery. A cold run may return before the background refresh finishes. The command lists IDs, so seeing a route here is expected.
+3. Open the OpenCode model selector. Verify the human title and the preserved `litellm/<provider>/<lab>/<model>` ID. If examining the server API, compare the resolved `name` and `id` under `/api/model`. A correct cache alone does not prove what the client displays.
+4. If a public alias actually changed, update client defaults and any allowlists. Verify context, effort choices, rates and tools before relying on them. See [client test results](COMPATIBILITY.md#opencode-display-names).

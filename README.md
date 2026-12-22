@@ -20,7 +20,8 @@ A self-contained review binary needs no SDK. Put it in its own writable director
 - LiteLLM keeps provider credentials. Connect by existing credential name or enter a new API key in a masked prompt. Local settings can hold a dedicated management key or an environment reference.
 - Compare offerings by price, context, tools, vision and reasoning. Choose a specific OpenRouter route such as Default, Floor or Nitro. Missing evidence stays unknown.
 - [models.dev](https://models.dev/) supplies shared lowercase IDs and display titles. For example, OpenCode can show `litellm/openrouter/deepseek/deepseek-v4.1-flash-1017:floor`. OpenCode supplies the first component. LiteLLM keeps the exact provider route separately.
-- Discover existing rows, preview adoption or add one offering. Only explicitly managed deployments participate in sync. Use **Release management** to take back manual control. A separate removal action targets one managed ID.
+- Add a model from the catalog or work directly with an existing LiteLLM deployment. **Supported deployments sync by default**, including ones added through the LiteLLM UI. Choose **Exclude from sync** for manual control. Ordinary sync preserves public aliases.
+- Review canonical names and aliases separately. You can remove any visible database deployment by ID after confirmation, including excluded and unsupported models.
 - Optional cron runs the same executable. There is no resident worker or container dependency.
 
 ## Navigation
@@ -33,14 +34,18 @@ A self-contained review binary needs no SDK. Put it in its own writable director
 | / | Search a menu. In a results list just type, including digits and spaces. |
 | Space / F2 | Select rows and review a batch |
 | PgUp / PgDn | Scroll details or page through results |
-| Esc | Clear a search, cancel an edit or go back |
-| Q / Ctrl+C | Quit at a top-level menu or cancel active work |
+| Left / Right, Home / End | Move within a field. Backspace and Delete edit at the cursor. |
+| Esc | Clear a search, cancel an edit or go back. At a tab root, ask before quitting. |
+| Q | Quit immediately outside text entry and search |
+| Ctrl+C | Cancel active work or exit |
 
-Confirmations start on Cancel. Select the action and press Enter to approve it. Numeric shortcuts cannot confirm. Use a terminal of at least 80×24.
+The header shows the current depth and how many times to press Esc to reach the top of this tab, including any filters. Confirmations start on Cancel. Select the action and press Enter to approve it. Numeric shortcuts cannot confirm. Use a terminal of at least 80×24.
 
 ## Before managing an existing gateway
 
-Read the [migration and operations guide](docs/OPERATIONS.md). Stop the old reconciler before adopting its deployments. Review possible broken references and pricing changes. The beta uses **local ownership**. Back up settings and `data/` together. Losing that evidence requires fresh adoption.
+Read the [migration and operations guide](docs/OPERATIONS.md). Stop the old reconciler and review **Deployments → All visible deployments** before the next scheduled sync. Select any models you want to exclude. Back up settings and `data/` together. Exclusions are local. A fresh profile includes all eligible models. Review prices and limits in the dry run.
+
+**Seeing routing IDs instead of display names in OpenCode or Paseo?** Check for competing LiteLLM providers using the [OpenCode discovery guide](docs/OPERATIONS.md#opencode-discovery).
 
 ```sh
 litectl doctor

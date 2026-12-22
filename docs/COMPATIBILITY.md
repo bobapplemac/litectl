@@ -9,19 +9,41 @@ Disposable, single-instance LiteLLM 1.112.2 (official AMD64 image at `sha256:3c6
 | Discover | GET `/model/info` returned a key-scoped data array. `?litellm_model_id=…` selected a single ID. A never-initialized router returned HTTP 500. Do not interpret arbitrary errors as empty inventory. |
 | Credentials | GET `/credentials` and `/credentials/by_name/{name}` returned names and masked values. POST `/credentials` with name, provider info and API key succeeded. PATCH `/credentials/{name}` with empty credential_info and new credential_values.api_key preserved provider info. A masked read cannot verify the new secret or inference. |
 | Register | POST `/model/new` accepted a supplied model_info.id, named reference, bare model and custom_llm_provider. Inventory preserved the exact model including whitespace. New IDs may require new grants. |
-| Adopt, sync | PATCH `/model/{id}/update` with model_name, model_info including the same ID and a narrow litellm_params pricing delta renamed an individual global row in place. Display name, false vision and explicit zero input rate survived. Credential, base, model and unrelated custom metadata were preserved. Recheck and verify each write. |
-| Release | Nested marker persisted after null PATCH. **Use local JSON ownership** bound to gateway, deployment ID and routing identity. Backup matters. Loss of ownership requires adoption. Never import the predecessor's provider tag as ownership. |
+| Rename, sync | PATCH `/model/{id}/update` with model_name, model_info including the same ID and a narrow litellm_params pricing delta renamed an individual global row in place. Display name, false vision and explicit zero input rate survived. Credential, base, model and unrelated custom metadata were preserved. Recheck and verify each write. |
+| Sync exclusions | A nested marker persisted after a null PATCH. Keep opt-outs in local JSON keyed by gateway and deployment ID. Provider tags can help identify a route. No enrollment marker is needed. |
 | Block | PATCH the same concrete route with a top-level blocked boolean. Targeted read reflects model_info.blocked, verified both directions. Never auto-enable. |
 | Remove | POST `/model/delete` with the exact id returned a success message naming the ID. GET for the deleted ID returned 400, the sibling under the same alias, an unrelated row and the named credential survived. Verify inventory and response together. |
 | Delete credential | DELETE `/credentials/{name}` returned success then by-name GET returned 404 in the disposable lab. Even the paginated `/v2/model/info` view with team inclusion only describes loaded deployments. No proof of complete dependency coverage was established. Keep deletion unavailable when coverage is uncertain. |
 
-Use a dedicated revocable management identity. Test concrete grants on the intended version. A successful read never establishes mutation permission. The [predecessor report](https://github.com/bobapplemac/litellm-model-sync/blob/eb9e477ec3e68e0ff79d10c96dae85947abe853c/docs/COMPATIBILITY.md) documents path grants covering more than one method, additional rights needed for credential enumeration, and no effective conditional PATCH. A local lock cannot exclude GUI changes during a server write. Only ordinary global DB deployments are eligible.
+Use a dedicated revocable management identity. Test concrete grants on the intended version. A successful read never establishes mutation permission. The [predecessor report](https://github.com/bobapplemac/litellm-model-sync/blob/eb9e477ec3e68e0ff79d10c96dae85947abe853c/docs/COMPATIBILITY.md) documents path grants covering more than one method, additional rights needed for credential enumeration, and no effective conditional PATCH. A local lock cannot exclude GUI changes during a server write. Automatic metadata and availability updates are limited to recognized global database deployments. Explicit removal uses the [database ID endpoint](https://github.com/BerriAI/litellm/blob/9188ff7f8306f9be0ccf5f70fd6481d4c80c19ac/litellm/proxy/management_endpoints/model_management_endpoints.py#L3054-L3175) independently of provider support. Scope and permission still apply.
 
 ## Catalog evidence
 
 Read public manifests' endpoints with an identifying user agent. [OpenRouter](https://openrouter.ai/api/v1/models) returned 480 raw rows, total_count 480 and null links.next. The sampled response had positive Age despite no-cache, so that fetch cannot count toward a block. Only fresh unfiltered responses passing all guards qualify. [Openference](https://api.openference.com/v1/models) returned 69, [AI/ML API](https://api.aimlapi.com/v1/models?type=openai%2Fchat-completions&include=modalities,capabilities) 352, [OpenUncensored](https://api.openuncensored.com/v1/models) 68. Those three lack equivalent completeness evidence and remain warning-only. Counts can change. [models.dev](https://models.dev/catalog.json) supplies identity evidence only.
 
+## Second beta checks · 2026-12-22
+
+An isolated LiteLLM 1.112.2 process with temporary PostgreSQL data served an existing configuration row and two database deployments with the same public alias. A dedicated temporary virtual key exercised the console and CLI. An external provider manifest directed the catalog to a loopback fixture. No paid inference was involved.
+
+- With no prior state, preview and sync selected the supported deployment. Its alias and unrelated metadata survived. The other database deployment was unsupported. A second committed sync was unchanged.
+- The terminal console excluded the supported row, a separate CLI invocation skipped it and explicit inclusion restored sync. Removing the unsupported row through the console left the same-alias sibling and named credential available. Team public aliases and restricted lookup are covered by offline HTTP fixtures.
+- Read-only comparison against an authorized development gateway found 26 deployments with identical titles in LiteLLM and the external plugin cache. Both builds previewed the same deployment IDs without gateway or local file changes. A preview gives no evidence of write grants.
+
+## OpenCode display names
+
+Both litectl and the predecessor use `model_info.display_name`. In fresh, network-isolated OpenCode profiles we replayed the 26 sanitized alias/title pairs from the read-only check. A mock LiteLLM endpoint also advertised exactly `low` and `high` as effort levels. The table compares resolved `/api/model` entries by ID after external plugin discovery.
+
+| OpenCode | External plugin | Built-in LiteLLM | Matching titles | Exact effort choices |
+| --- | --- | --- | --- | --- |
+| 2.6.6 | 1.12.2 | Active | 0/26 | 0/26 |
+| 2.6.6 | 1.12.2 | Disabled | 26/26 | 26/26 |
+| 2.6.7 | 1.13.1 | Disabled | 26/26 | 26/26 |
+
+The [2.6.6 built-in provider](https://github.com/anomalyco/opencode/blob/v2.6.6/packages/core/src/plugin/provider/litellm.ts#L356-L381) uses the alias as the model name. Separate fixtures with both old and new alias formats reproduced this behavior. The external plugin cached the expected labels in both cases. Disabling only the competing provider retained the exact IDs. See [OpenCode discovery](OPERATIONS.md#opencode-discovery) for configuration and checks. These tests cover the OpenCode model service. Paseo's rendered selector remains unverified.
+
 ## Integrated beta checks · 2026-12-21
+
+These checks used the first beta, which required adoption before sync. The current version includes supported deployments by default and offers optional alias review.
 
 The console and CLI ran as self-contained executables. Synthetic data and throwaway virtual keys isolated the experiments from any user gateway.
 

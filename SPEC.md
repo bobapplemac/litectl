@@ -12,14 +12,15 @@ This is a new MIT-licensed successor to [litellm-model-sync](https://github.com/
 
 ## 2. First run and everyday navigation
 
-Running `litectl` opens the console. With no configured connection, guide the operator through entering the gateway URL and dedicated management key, testing read access, saving settings, discovering credentials and deployments, fetching public catalogs and previewing adoption. Offer optional daily cron setup. Allow cancellation, retry and offline browsing. Discovery alone changes nothing in LiteLLM. One gateway per configuration file. Starting the TUI never runs sync. A failed connection offers correction or offline mode without replacing working settings. Cron, CLI subcommands and redirected input never trigger setup prompts.
+Running `litectl` opens the console. With no configured connection, guide the operator through entering the gateway URL and dedicated management key, testing read access, saving settings, discovering credentials and deployments, fetching public catalogs and previewing sync. Offer optional daily cron setup. Allow cancellation, retry and offline browsing. Discovery alone changes nothing in LiteLLM. One gateway per configuration file. Starting the TUI never runs sync. A failed connection offers correction or offline mode without replacing working settings. Cron, CLI subcommands and redirected input never trigger setup prompts.
 
 ### Interaction contract
 
-- One focused full-screen view at a time. Persistent top tabs in order **Models**, **Deployments**, **Providers**, **Settings**. No permanent sidebars, split panes, overlapping windows or banner art.
+- One focused full-screen view at a time. Persistent top tabs in order **Models**, **Deployments**, **Providers**, **Settings**. No permanent sidebars, split panes, persistent overlays or banner art.
 - Tab and Shift+Tab move right and left between tabs, preserving each navigation stack. Up/down move the highlight. Enter opens the selection. Outside text entry, 1–9 activate visible numbered choices directly. A shortcut may open a confirmation but cannot approve it. Confirmations default to Cancel.
-- On catalog results, typing filters immediately. Slash opens search from a numbered menu. While searching, all printable characters including digits, Space and Q are text and Enter opens the highlighted result. Outside text entry, Space toggles multi-selection where offered and Q quits from top-level menus.
-- Esc cancels an edit or clears active search before leaving a view. Back from details restores the previous query, highlight and scroll position. Ctrl+C cancels safely or exits. Restore the terminal on exit, including error paths. Clear secret inputs on cancellation. Never retain them in the navigation stack.
+- On catalog results, typing filters immediately. Slash opens search from a numbered menu. While searching, all printable characters including digits, Space and Q are text and Enter opens the highlighted result. Outside text entry, Space toggles multi-selection where offered and Q quits immediately from any menu, including the quit dialog. Keep Q literal in fields and search. During an active operation, allow safe cancellation.
+- Esc cancels an edit or clears active search before leaving a view. At a tab root, Esc opens a centered quit prompt with Cancel selected. Esc or Enter on Cancel returns to the same tab. Left/Right or Up/Down choose and Enter confirms. Show the current submenu depth and the number of Esc presses back to this tab's root, counting editors and active filters on parent pages. At narrow sizes prioritize the Esc count.
+- Fields, including identity and masked credential entry, support Left/Right, Home/End, Backspace/Delete, Ctrl+U, and inserting or pasting at the cursor. Keep the cursor visible while scrolling. Back from details restores the previous query, highlight and scroll position. Ctrl+C cancels safely or exits. Restore the terminal on exit, including error paths. Clear secret inputs on cancellation. Never retain them in the navigation stack.
 - Use terminal-native backgrounds, one accent, restrained status colors, plain-text alternatives to symbols, and a short footer with relevant shortcuts. Work at 80×24, over SSH and in tmux without special fonts or a mouse. Reflow or scroll on resize. Preserve selection by identity during refresh.
 - Keep network work cancellable and the interface responsive. Show progress, the affected provider, errors and retry choices. Never render upstream text as terminal commands or trusted markup.
 
@@ -28,7 +29,7 @@ Running `litectl` opens the console. With no configured connection, guide the op
 | Tab | Primary workflow |
 | --- | --- |
 | Models | Search across providers by canonical name, original ID or alias. Browse by lab or provider, filter by connection, capabilities, price and context. Open one model, compare offerings, open details, then add or connect. |
-| Deployments | Search and filter by provider, ownership and status. Inspect routing, mapped values, differences, last verified sync, missing evidence and replacements. Adopt individually or in bulk, sync, release, enable, disable or remove where permitted. |
+| Deployments | Search every visible deployment. Filter by provider or sync status. Inspect metadata and availability, preview sync, include or exclude a row, review canonical names individually or in bulk, enable, disable or remove by ID. |
 | Providers | Discover named credentials, connect or update a key, validate access, browse a catalog, refresh, review associated deployments or disconnect. |
 | Settings | Connection, schedule, synchronization policy, caches, identity decisions, appearance, diagnostics, updates and revision information. |
 
@@ -52,15 +53,15 @@ Discover LiteLLM named credentials on startup where permitted. Show each provide
 
 - If listing is denied, try authorized by-name checks for known names. Report denied or untested separately from absent. Never prompt to replace a credential merely because it could not be read. Ambiguous names require operator selection. A public catalog response, a masked named lookup and successful inference establish different facts. Never run inference probes during discovery or diagnostics.
 - Connect using an existing name or masked key input to create a named credential in LiteLLM. Verify by name. Updating an existing credential is a separate confirmed action with a dependency preview. A masked read verifies the name only. Report unverified key changes honestly. Never persist provider keys locally.
-- Disconnect previews and releases the affected managed deployments, retaining their current routes and the credential. Report failures per deployment. Complete disconnect only when the releases succeed. Remember disconnection locally so rediscovery does not reconnect automatically. Reconnect explicitly without re-adopting released deployments.
-- Credential deletion requires separate confirmation. Include unmanaged dependencies in checks. Refuse when dependencies exist or coverage is uncertain. Never delete a credential as part of deployment removal.
+- Disconnect shows affected deployments and pauses sync for the provider locally after rechecking the targets. Preserve credentials, routes and individual exclusions. Clear absence evidence and remember the pause across rediscovery. Explicit reconnection resumes sync for eligible deployments.
+- Credential deletion requires separate confirmation. Include every visible dependency in checks. Refuse when dependencies exist or coverage is uncertain. Never delete a credential as part of deployment removal.
 - Prefer public catalogs. For protected catalogs use a separate environment secret scoped to the intended origin when the gateway exposes only masked values. Support bearer or a designated key header. Never use the management token or try another identity after denial.
 
 ### Recognize routes
 
-Check explicit association, matching named credential, unique adapter plus normalized API base, then an unambiguous provider-specific adapter prefix. Conflicting evidence stops the match. Shared adapters, public aliases and display names alone prove nothing. Neither recognition nor a saved model identity grants ownership.
+Match routing evidence using explicit association, a recognized named credential, adapter plus normalized API base, or a unique native adapter on a prefixed or bare model. Require agreement between signals. Shared generic adapters, public aliases and display names alone prove nothing. A saved model name cannot establish a provider.
 
-Preserve upstream case, spaces, revisions and routing suffixes exactly. Support adapter-prefixed models and bare IDs with explicit `custom_llm_provider`. Strip only a configured adapter prefix for lookup after checking the full ID. Default new generic OpenAI-compatible definitions to bare IDs and `custom_openai`. Verify built-ins against real fixtures and retain existing routing on adoption.
+Preserve upstream case, spaces, revisions and routing suffixes exactly. Support adapter-prefixed models and bare IDs with explicit `custom_llm_provider`. Strip only a configured adapter prefix for lookup after checking the full ID. Default new generic OpenAI-compatible definitions to bare IDs and `custom_openai`. Verify built-ins against real fixtures and retain existing routing through sync and renaming.
 
 ## 4. Model identity and naming
 
@@ -75,7 +76,7 @@ Use [models.dev catalog.json](https://models.dev/catalog.json) as the naming aut
 | OpenCode identifier | `litellm/openrouter/deepseek/deepseek-v4.1-flash-1017:floor` |
 | Display name | DeepSeek V4.1 Flash 1017 (Floor) |
 
-The LiteLLM alias is `<provider>/<lab>/<full-model><variant-suffixes>`. The canonical ID already includes the lab. OpenCode supplies the configurable instance prefix. Never include it in the LiteLLM alias. Use the provider ID regardless of credential name. Set `model_info.display_name` to the shared canonical title with any distinct variant labels in parentheses. Do not prepend the provider or lab.
+The LiteLLM alias is `<provider>/<lab>/<full-model><variant-suffixes>`. The canonical ID already includes the lab. OpenCode supplies the configurable instance prefix. Never include it in the LiteLLM alias. Use the provider ID regardless of credential name. Set `model_info.display_name` to the shared canonical title with any distinct variant labels in parentheses. Do not prepend the provider or lab. Use the same field as the predecessor. Client display depends on how the active OpenCode provider reads this field. Check the resolved model name and ID separately. Document how to avoid two competing LiteLLM providers. Never rewrite aliases or edit a user's client configuration to compensate during sync.
 
 ### Resolution order and safeguards
 
@@ -87,7 +88,7 @@ The LiteLLM alias is `<provider>/<lab>/<full-model><variant-suffixes>`. The cano
 | Result | Decision |
 | --- | --- |
 | Resolved | A consistent saved decision or unique explicit mapping without contrary evidence can be used automatically. |
-| Suggested | Show the candidate and evidence for name-only, inferred lineage or provisional matches. Confirm or correct when adding or adopting. |
+| Suggested | Show the candidate and evidence for name-only, inferred lineage or provisional matches. Confirm or correct when adding or reviewing a name. |
 | Unresolved | For conflicts, multiple candidates or missing evidence, allow explicit selection, entry of a new identity or skip. Never guess in cron. |
 
 Remember accepted associations in durable JSON. Never require resolution of the whole catalog. Provisional means locally established pending registry agreement. Promote a matching identity without changing its public name. Keep established names during registry outages. A later disagreement about the ID or title requires a separate migration preview and approval. Continue safe exact-route metadata sync independently of naming suggestions.
@@ -106,48 +107,49 @@ Track the model release, the exact provider route and the client-facing alias se
 
 Default routes add no suffix. For example, selecting Floor adds `:floor` to the OpenRouter model ID for inference and to the public alias. It adds “(Floor)” to the display name. Prefer advertised offerings over synthesized duplicates. Treat commercial or execution variants such as free, TEE and batch separately from derivatives such as thinking, uncensored, heretic and abliterated. Keep routers and rolling aliases in their own list. Preserve their provider-specific route names and label them as dynamic. Do not assign the identity of today's backing release. No invented prices, capabilities or automatic failover.
 
-## 5. Ownership and lifecycle
+## 5. Deployment lifecycle
 
-| State | Meaning | Permitted automatic action |
-| --- | --- | --- |
-| Managed | Explicitly added or adopted by litectl | Reconcile known provider metadata and apply confirmed absence policy |
-| Unmanaged | Recognized deployment without litectl ownership | None. Offer adoption. |
-| External | Unknown, conflicting or unsupported deployment | None. Show why it is excluded. |
+Each sync reads the current LiteLLM inventory. A deployment's creator has no bearing on eligibility. The operator can add a model without enrolling a provider's catalog. Browsing and discovery alone never mutate a deployment.
 
-### Establish and verify ownership
+| Sync status | Meaning |
+| --- | --- |
+| Included | Unambiguous supported global database deployment with sync enabled. Include by default, even on a new installation or if created in LiteLLM. |
+| Excluded | Explicit local opt-out. Skip metadata and availability changes until the operator includes the deployment again. |
+| Paused | Provider disconnected, definition unavailable for an established route, or sync disabled. Resume only after the cause is resolved. |
+| Unsupported | Unsupported scope, configuration-only, generated, unknown or ambiguous routing. Show the reason. |
+| Review | Pending write, conflicting history or changed routing identity. Resolve before automatic changes. |
 
-Limit first-release changes to supported global database deployments. Exclude configuration-only rows, team-specific models and generated or ambiguous routes until their semantics are verified. Record ownership by gateway, deployment ID and routing identity. Bind it to the provider, exact model and variant, credential, adapter and API base. The public alias is mutable and must never act as an ownership key.
-
-Prefer a namespaced marker in LiteLLM if Phase 0 verifies its persistence, retrieval and safe removal. Otherwise use durable local ownership. Document one strategy and its recovery path. A predecessor provider marker is only a recognition hint. Missing local evidence under the local strategy requires fresh adoption. A verified gateway marker can restore management only when its identity still matches. Never reconstruct missing-model history from it. Conflicting evidence, a changed route or a reused ID suspends writes pending review.
+Keep local history and exclusions scoped to gateway and concrete deployment ID. Bind history to the exact provider, model, variant, adapter, API base and credential. The alias is mutable. A provider tag from the predecessor is only a recognition hint. Never inherit history from another deployment sharing an alias. On disappearance or a conflicting or reused identity, suspend writes and reset absence evidence. Clearing suspended history requires checking the current route and leaves a visible survivor excluded. A changed route cannot undo an exclusion.
 
 ### Operator actions
 
-- **Add.** Require an eligible exact route or supported selectable variant and a verified named credential. Preview the alias, route, metadata and unknown fields. Check equivalent deployments using routing identity, including published upstream aliases, and check public names separately. Compare aliases case-insensitively for collisions. Require confirmation of the selected offering before creation. Reuse an existing managed equivalent or offer adoption of an unmanaged one. Stop on ambiguity or alias collision. Never register an entire catalog.
-- **Adopt.** Standardize both alias and display name. Show old and proposed names, route, changes to known metadata, billing impact, conflicts and possible broken downstream references. Explain that future sync will replace manual edits. Check collisions against existing rows and the entire selection. Allow bulk selection, individual exclusion and cancellation. Confirm before any mutation. Skip an unsafe or unsupported rename and leave that row unmanaged. Never delete and recreate to rename. Verify that ID, credential and route survived.
-- **Release.** Stop managing the deployment after confirmation. Leave the current alias, metadata, routing, block status and credential intact. Release must work without a live provider catalog. Clear ownership and absence history. This is the way to take manual control.
-- **Enable or disable.** Target one managed deployment by ID. Respect manual blocks. After a manual enable, reset absence history and require renewed exact presence before automatic blocking.
-- **Remove.** Only an explicit interactive confirmation can delete a single managed deployment. Show its ID, alias, route, retained credential and any siblings. Verify the specific deletion and sibling preservation. A failed or permission-filtered listing cannot prove success. No cron, missing-model, release or disconnect path may delete a deployment.
+- **Add.** Require an eligible exact route or selectable variant and a verified named credential. Preview the alias, route, title, metadata and unknowns. Check equivalent routes including published aliases, and check public names separately, case-insensitively. Open the existing deployment if equivalent. Stop on ambiguity or collision. Confirm one selected offering before creation.
+- **Review canonical name and alias.** Optional for included deployments, individually or in a batch. Show old and proposed names, exact route, metadata changes, billing impact, conflicts and possible broken downstream references. Check existing and proposed aliases for collisions. Require explicit approval. Skip unsafe changes. Never delete and recreate to rename. Verify the original ID, credential and route survived. Declining a rename has no effect on sync eligibility.
+- **Exclude or include.** Recheck the deployment under the local lock. Toggle only the local preference. Leave the alias, display title, serving metadata, routing, block status, named credential and saved identity decisions intact. Clear absence history. Require neither a catalog fetch nor a gateway write. Inclusion takes effect at the next sync.
+- **Enable or disable.** Target one recognized deployment by ID, including an excluded one. Preserve its sync preference. Respect manual blocks. After a manual enable, reset absence history and require renewed exact presence before automatic blocking.
+- **Remove.** Allow any visible database deployment the key can delete, regardless of provider, origin, sync preference, team or connection. Require interactive confirmation of one ID. Show its alias, route, retained credential, relevant team or router warnings and siblings, including team public aliases. Check current inventory and reread the target before deletion. Require acknowledgement of the exact ID, absence from fresh inventory and targeted reads, and preservation of siblings. Recheck a previously verifiable credential. Resolve pending writes first. Explain how to remove configuration-only models at their source. No cron, sync, exclusion or disconnect path can delete a model.
 
 ### Write protocol
 
 Build interactive previews without holding a lock. Recheck live data before acting on a cached selection. For every committed mutation, including unattended sync, acquire the mutation lock, reload state and revalidate the selected target, planned changes and authority. For a create, check current inventory and credential immediately before POST. For changes to an existing deployment, re-read by ID and compare identity, alias and affected fields. For a credential, recheck the selected name and dependencies. If the plan changed, skip it and require a new preview in the TUI. Cron reports the conflict.
 
-Persist minimal nonsecret recovery information before a gateway write. Send only approved deltas. Verify by targeted read-back before recording success. Never blindly retry a mutation, including after cancellation or timeout. Recover uncertain operations by reading current state first. A partial adoption must not enable sync until the entire approved result is verified. Isolate incomplete operations for review. Report each success, skip and failure in a batch. Document the residual race with concurrent LiteLLM GUI edits.
+Persist minimal nonsecret recovery information before a gateway write. Send only approved deltas. Verify by targeted read-back before recording success. Never blindly retry a mutation, including after cancellation or timeout. Recover uncertain operations by reading current state first. An uncertain write suspends the affected deployment until the result is verified or the operator clears the record after checking LiteLLM. Isolate incomplete operations for review. Report each success, skip and failure in a batch. Document the residual race with concurrent LiteLLM GUI edits.
 
 ## 6. Synchronization and availability
 
-TUI sync, CLI sync and cron share one reconciliation path. The TUI can scope sync to a selection. CLI sync targets all managed deployments. Load current gateway inventory and fetch one fresh catalog per relevant provider, even with a warm cache. Fetch details only where needed. Isolate failures by provider and deployment. Compare JSON semantically, including numeric equivalence and order-insensitive effort sets. Skip unchanged writes.
+TUI sync, CLI sync and cron share one reconciliation path. The TUI can scope sync to a selection. CLI sync targets all included deployments, even when there is no local history. Load current gateway inventory and fetch one fresh catalog per relevant provider, even with a warm cache. Fetch details only where needed. Isolate failures by provider and deployment. Compare JSON semantically, including numeric equivalence and order-insensitive effort sets. Skip unchanged writes.
 
 | Operation | Side effects |
 | --- | --- |
-| Browse, search or refresh catalogs | May refresh disposable cache. Never changes ownership, absence evidence or LiteLLM. |
-| Add or adopt | Writes only the selected and approved plan. May establish initial exact presence with complete fresh evidence. |
+| Browse, search or refresh catalogs | May refresh disposable cache. Never changes sync preferences, absence evidence or LiteLLM. |
+| Add or rename | Write only the selected and approved plan. No absence counting. |
+| Include, exclude or disconnect | Save local settings or evidence only. Never change LiteLLM. |
 | Sync preview or `sync --dry-run` | Read current sources and project metadata and block decisions in memory. Only produce the requested output and stderr diagnostics. No gateway or filesystem writes, including logs or lock files. |
-| Committed sync | Apply verified metadata deltas and evaluate the absence policy once per selected deployment. Never add, adopt, rename, release, delete or enable. |
+| Committed sync | Apply verified metadata deltas and evaluate the absence policy once per selected deployment. Never add, rename a public alias, delete, enable or change a sync preference. |
 
 ### Authoritative metadata
 
-Use the selected inference provider's evidence for this exact offering. For a selectable routing option absent from the catalog, apply only fields the provider confirms are shared with that specific option. Otherwise leave them unknown. Registry data may enrich browsing and determine naming. Never infer limits, tools, reasoning or prices from another provider, related model or general weight repository. Apply known values even after a manual edit or clear. Managed fields have no individual overrides or force flag. Preserve existing values for omitted, null, invalid or unsupported inputs. Warn on invalid mappings. Preserve explicit false, zero rates and empty effort arrays. Metadata updates never change routing, credentials, public aliases or unrelated fields. Restore the established display title even if manually edited. Identity changes still require migration approval.
+Use the selected inference provider's evidence for this exact offering. For a selectable routing option absent from the catalog, apply only fields the provider confirms are shared with that specific option. Otherwise leave them unknown. Registry data may enrich browsing and determine naming. Never infer limits, tools, reasoning or prices from another provider, related model or general weight repository. Apply known values even after a manual edit or clear. Synced fields have no individual overrides or force flag. Preserve existing values for omitted, null, invalid or unsupported inputs. Warn on invalid mappings. Preserve explicit false, zero rates and empty effort arrays. Metadata updates never change routing, credentials, public aliases or unrelated fields. Restore the established display title even if manually edited. On first sync use only a confirmed decision or definite match for the title. Without a confirmed title, preserve the gateway title and sync the provider's known fields. A registry outage cannot block provider metadata. Require approval for identity changes.
 
 Support advertised context and output limits, mode, vision, function calling, parallel tools, tool choice, structured output, prompt caching, reasoning availability and explicit effort levels, default and mandatory thinking flags. For the pinned discovery contract, map advertised context to `max_input_tokens` and advertised output to `max_output_tokens` and legacy `max_tokens`. Track combined context separately. Never subtract maximum output to guess the input budget. Verify actual enforcement separately. An explicit effort list takes precedence over descriptive prose. Never infer a default effort. Validate positive integral limits and recognized effort names.
 
@@ -157,10 +159,10 @@ Use invariant decimal USD per token. The sync allowlist under `litellm_params` i
 
 **Automatic disabling defaults to on**, configurable globally and per provider. The default threshold is two consecutive distinct successful complete fresh catalog refreshes, with a minimum of two. Never auto-delete or auto-enable. Notify on return and offer manual enable.
 
-1. Start with zero evidence. Require a complete fresh listing containing this exact eligible route before counting absences. Track history by gateway, deployment, route and catalog scope, including relevant definition changes. Reset on release, scope or identity change, manual enable, or turning the policy off. While off, warn only. Never count prior absences when switched back on.
+1. Start with zero evidence. Require a complete fresh listing containing this exact eligible route before counting absences. Track history by gateway, deployment, route and catalog scope, including relevant definition changes. Reset on exclusion, provider pause, scope or identity change, manual enable, or turning the policy off. While off, warn only. Never count prior absences when switched back on.
 2. A qualifying refresh must be independent, unfiltered and demonstrably complete. Check HTTP completeness, unique raw IDs, count and end-of-list evidence before eligibility filtering. Reject empty, unexpectedly contracted, partial, cached, failed or unauthorized responses. Until the provider's contract is verified, warn only. Retries never count separately.
 3. Exact presence resets the streak. An observed but newly ineligible row is still present. A fallback match, ambiguous alias or variant inferred from a base ID cannot establish disappearance. Failed or inconclusive reads do not advance the streak. Record at most one absence per eligible committed sync. Never substitute a stale cache for a failed fetch.
-4. At threshold, recheck ownership, enabled status, identity and grants. Block only the concrete deployment by verified API. Record and verify the transition independently from metadata edits. Leave siblings serving. If already blocked, never claim the block. Surface uncertain outcomes for review.
+4. At threshold, recheck sync eligibility, enabled status, identity and grants. Block only the concrete deployment by verified API. Record and verify the transition independently from metadata edits. Leave siblings serving. If already blocked, never claim the block. Surface uncertain outcomes for review.
 
 For example, with a threshold of two, a committed sync establishes presence. The next complete sync finds the ID absent and records one. A failed refresh leaves the count at one. A dry run projects a block without advancing the count. The next qualifying committed absence reaches two. An intervening committed sync that sees the ID resets the count.
 
@@ -174,7 +176,7 @@ Use `/opt/litectl/litectl` and a symlink at `/usr/local/bin/litectl`. Resolve th
 | --- | --- |
 | `settings.toml` | Gateway, management key, sync, cache, schedule, update and logging settings |
 | `providers/` | Optional operator-authored JSON/JSONC manifests |
-| `data/` | Durable identities, confirmed associations, ownership, recovery and availability evidence |
+| `data/` | Durable identities, confirmed associations, exclusions, sync history, recovery and availability evidence |
 | `cache/` | Disposable provider catalogs, models.dev and selective Hugging Face lookups |
 | `logs/` | Optional rotated logs |
 
@@ -202,7 +204,7 @@ A provider manifest's sync settings override the global absence policy and thres
 - Create and replace settings with mode 0600 for the designated runtime user. Refuse to use a literal key from an insecure file. Keep the executable and symlink protected from runtime writes. Permit that user to save private settings atomically without write permission to replace the binary. One option is an installer-managed settings link into a private writable directory, with paths relative to the logical settings location. Document permissions, backup and recovery. No privileged TUI.
 - Use a dedicated revocable management key with the minimum verified grants. Never fall back to a master key. Changing gateway origin requires explicit key selection for the new origin. Mask secrets. Keep keys out of diagnostics, exports, logs, exceptions, arguments, cron, caches, fixtures and JSON state. Store only approved response fields.
 - Restrict credentials to intended origins. Prefer HTTPS and allow explicitly trusted private HTTP. Validate destinations, deny cross-origin credential forwarding, encode path components, bound response sizes and timeouts, and identify the application in requests. Limit automatic retries to safe reads with bounded backoff, jitter and Retry-After.
-- Use versioned JSON, UTC timestamps, atomic same-filesystem replacement and bounded OS-backed cross-process locks. Reload durable state under lock. Do not wait for user input while holding a lock. On lock timeout skip the mutation, report contention and return a nonzero CLI status. Keep the TUI usable. Do not authorize writes from corrupt, stale or missing ownership evidence. Keep caches disposable. Do not import legacy field ownership.
+- Use versioned JSON, UTC timestamps, atomic same-filesystem replacement and bounded OS-backed cross-process locks. Reload durable state under lock. Do not wait for user input while holding a lock. On lock timeout skip the mutation, report contention and return a nonzero CLI status. Keep the TUI usable. Reject corrupt or incompatible state. Upgrade version 1 in memory, preserving names, associations, interrupted operations and matching history. Persist version 2 with a required exclusions map on the next committed state change. New configurations and version 1 have no recorded exclusions. A missing state file loses opt-outs. Document backup and restore before unattended sync. Keep caches disposable. Do not import legacy field ownership.
 - Load cached catalogs immediately and refresh missing or stale entries in the background. Allow explicit refresh. Invalidate on relevant definition or authorization-scope changes. Do not refresh merely because definitions were reread. Preserve and label the last successful cache on failure. Never use stale data alone to authorize a mutation. Fetch Hugging Face data selectively and cache results. Failed registries or update checks must not prevent browsing, diagnostics or otherwise safe sync.
 
 ### Cron
@@ -216,7 +218,7 @@ Manage only the entry identified by this installation and configuration. Preserv
 | Invocation | Behavior |
 | --- | --- |
 | `litectl` | Launch the TUI or first-run setup. Require an interactive terminal. |
-| `litectl sync [--dry-run]` | Refresh and reconcile all managed deployments or preview the plan. |
+| `litectl sync [--dry-run]` | Refresh and reconcile all included deployments or preview the plan. |
 | `litectl status` | Summarize management, last sync, stale sources, missing confirmations and pending actions. |
 | `litectl doctor` | Read-only connection, permission, configuration and installation checks. Distinguish verified, failed and untested. |
 | `litectl update [--check]` | Check for a newer stable revision and install unless check-only. |
@@ -225,7 +227,7 @@ Manage only the entry identified by this installation and configuration. Preserv
 
 Global `--config <path>`. Help, version and the standalone updater do not require gateway settings or credentials. With no default configuration, `sync` fails with setup guidance and `status` reports unconfigured. Status reads local state only and labels unknowns. Doctor may make safe reads, never test writes. A missing credential for an unused provider is not a gateway outage.
 
-Support `--json` for sync, status and doctor. With this flag emit a single JSON result on stdout, including per-target outcomes on partial failure. Keep logs and diagnostics on stderr. Return zero on success including a no-op or successful check for updates. Return nonzero on invalid arguments, operational failure, cancellation or incomplete requested sync. A valid missing-model warning alone is success. A failed refresh, unverified write or skipped conflict on a requested target is a failure. No prompts in cron. Keep add, remove, adoption, release and credential management in the TUI.
+Support `--json` for sync, status and doctor. With this flag emit a single JSON result on stdout, including per-target outcomes on partial failure. Keep logs and diagnostics on stderr. Return zero on success including a no-op or successful check for updates. Return nonzero on invalid arguments, operational failure, cancellation or incomplete requested sync. A valid missing-model warning alone is success. A failed refresh, unverified write or skipped conflict on a requested target is a failure. No prompts in cron. Keep add, remove, rename, sync preference changes and credential management in the TUI.
 
 ## 9. Installation and updates
 
@@ -251,13 +253,13 @@ Start with the [predecessor compatibility evidence](https://github.com/bobapplem
 - Verify credential listing, creation, update, deletion and dependency visibility, concrete grants for newly created IDs, marker persistence and removal, rename safety, deletion by ID, pricing and display-name round trips. Gate unsupported operations with actionable explanations. Never infer these abilities from successful reads.
 - Document required permissions per operation. The predecessor's key allowed by-name reads without listing or deletion rights. Path grants can cover more methods than expected. Report missing capabilities. Never expand grants automatically.
 - Start with pinned source and sanitized fixtures. Use an isolated deployment for live tests with explicit authorization. For any separately approved user-gateway mutations, require a recorded backup before testing, plan cleanup and verify it afterward. Never use production for routine tests.
-- Record a decision for each unverified contract. If safe rename cannot be established, skip adoptions requiring rename. If credential listing is unavailable, try known names. If marker removal is unreliable, use local ownership. If completeness or targeted blocking is unverified, warn only. Document unsupported actions and continue independent milestones.
+- Record a decision for each unverified contract. If safe rename cannot be established, skip renames. If credential listing is unavailable, try known names. Retain sync preferences locally. If completeness or targeted blocking is unverified, warn only. Document unsupported actions and continue independent milestones.
 
 ### Implementation milestones
 
 1. Offline configuration, provider validation, real catalog fixtures, normalization, identity candidates and collision tests. Generate reference material from source.
 2. Read-only API access, first run, cached catalog browsing, minimal TUI navigation and deployment previews. Choose a maintained MIT-compatible .NET TUI library after evaluating the actual workflows.
-3. Verified credential and deployment lifecycle, durable ownership and recovery, authoritative sync, evidence-gated automatic disabling, cron and diagnostics.
+3. Verified credential and deployment lifecycle, durable exclusions and recovery, authoritative sync, evidence-gated automatic disabling, cron and diagnostics.
 4. Native packaging, installer, updater, release tooling and migration documentation. Run live acceptance only with explicit approval.
 
 Keep build, xUnit tests and documentation available through native dotnet commands. Generate help and the CLI reference from command definitions, commented TOML from settings definitions, and the provider reference, JSON Schema and unresolved examples from source. Keep generation separate from checking. Both `make docs-check` and its documented native equivalent must detect stale or missing files without rewriting. Keep developer tooling outside the user-facing command list. Run tests and the deterministic freshness check in CI. Normal tests and documentation require no live credentials or network after dependency restore.
@@ -272,16 +274,17 @@ Use sanitized fixtures, fake HTTP and temporary directories. Test behavior and o
 | Identity refresh, expired free rate, malformed schedule | Keep public names stable pending approval. Never guess replacement prices or write a partial schedule. |
 | Search for a model with digits, switch tabs, resize and return | Exact selection and query survive. Numeric shortcuts never interrupt search or bypass confirmation. |
 | Enter a key, cancel, restart offline | No secret in logs, cache or navigation history. Cached data is labeled and read-only for browsing. |
-| Discover an existing provider, disconnect, restart, reconnect | No silent adoption, reconnection, credential deletion or reclaimed ownership. |
-| Adopt multiple rows with one conflict | Preview all changes. Only approved, verified rows become managed. Preserve unrelated rows, siblings and credentials. |
-| Edit, clear, sync and release | Known values are restored until release. Unknown values remain untouched. Explicit false, zero and empty lists survive. Repeating an unchanged sync sends no PATCH. |
+| Discover, disconnect, restart, reconnect | Sync defaults on for supported deployments from any source. Preserve deliberate exclusions. Never reconnect silently or delete a credential. |
+| Review multiple names with one conflict | Preview all changes. Rename only approved, verified targets in place. Preserve other rows and credentials. |
+| Edit, clear, sync and exclude | Restore known values until excluded. Preserve unknowns. Respect false, zero and empty lists. A repeated unchanged sync sends no PATCH. |
+| Esc on each root, deep search and edit | Default to Cancel. Q quits outside text input. The Esc count matches actual back steps. Editing the lab preserves the rest of the model. |
 | Missing model, dry run, real sync, return | Simulated decisions leave state byte-for-byte unchanged. Only qualified committed absences count. Verify the one block and require manual enable. |
-| Corrupt state, changed route or reused deployment ID | Never inherit unverified ownership or absence history. Leave unmanaged and external rows untouched. |
-| Concurrent TUI and cron, interrupted create or lost acknowledgement | Never repeat an uncertain create or infer ownership from its alias. Show unresolved outcomes in status. |
-| Shared credential or shared alias | Reject unsafe credential deletion. Confirm removing one managed deployment leaves siblings available. |
+| Corrupt state, changed route or reused deployment ID | Reject invalid state. Suspend conflicting routes. Never transfer absence history or undo an exclusion. |
+| Concurrent TUI and cron, interrupted create or lost acknowledgement | Never repeat an uncertain create or identify a deployment by alias alone. Show unresolved outcomes in status. |
+| Shared credential or shared alias | Reject unsafe credential deletion. Removing any one database deployment leaves its siblings and credential available. |
 | Run setup twice and change the schedule | One job, unrelated jobs preserved. Run from another working directory with no terminal. |
 | Update from r9 to r10, reinstall, interrupt download or supply an invalid signature | Use numeric ordering. A bad download leaves the previous version usable. Preserve settings, verify rollback and test permissions on both architectures. |
 
 ### Migration and client verification
 
-Document a migration that stops the old worker first, checks the dedicated key's actual grants, discovers existing routes, previews adoption, verifies results and only then schedules sync. Do not run two reconcilers. Include how to back up local data and how to refresh OpenCode's cache after an alias change. With explicit authorization, confirm OpenCode discovery, instance prefix, display names, context, reasoning and tool behavior without per-model client configuration. Record downstream limitations, including Paseo when tested. Any deprecation notice or archival of the predecessor is a separate future operator decision.
+Document a migration that stops the old worker first, checks the dedicated key's actual grants, discovers existing routes, checks exclusions and previews sync, verifies results and only then schedules sync. Do not run two reconcilers. Include how to back up local data and how to refresh OpenCode's cache after an alias change. With explicit authorization, confirm OpenCode discovery, instance prefix, display names, context, reasoning and tool behavior without per-model client configuration. Record downstream limitations, including Paseo when tested. Any deprecation notice or archival of the predecessor is a separate future operator decision.
