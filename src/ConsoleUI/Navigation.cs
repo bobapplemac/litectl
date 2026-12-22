@@ -3,10 +3,11 @@ using XenoAtom.Terminal;
 
 namespace Litectl.ConsoleUI;
 
-internal sealed record Choice(string Id, string Label, Action Open, string? Keywords = null, Action? Toggle = null, bool Warning = false, DeploymentItem? Item = null);
+internal sealed record Choice(string Id, string Label, Action Open, string? Keywords = null, bool Warning = false, DeploymentItem? Item = null);
 
 internal sealed record View(string Title, IEnumerable<Choice> Choices, IEnumerable<string>? Lines = null,
-    string? Hint = null, Action? Apply = null, string? Crumb = null, bool DeploymentRows = false);
+    string? Hint = null, Action? Apply = null, string? Crumb = null, bool DeploymentRows = false,
+    HashSet<string>? Selected = null);
 
 internal sealed class Page(Func<View> content, bool results = false, bool confirm = false)
 {
@@ -20,6 +21,9 @@ internal sealed class Page(Func<View> content, bool results = false, bool confir
         label = Title(view);
         return view;
     }
+    public bool Numbered(View view, int count) =>
+        !Searching && !Confirm && view.Selected == null && count is > 0 and <= 10;
+
     public bool PreviewColor { get; set; }
     public bool Results { get; } = results;
     public bool Confirm { get; } = confirm;
@@ -247,6 +251,26 @@ internal sealed class Navigation(params Page[] roots)
             }
             return;
         }
+        var view = page.Content();
+        if (view.Selected is { } selected && !key.Paste)
+        {
+            if (key.Code == TerminalKey.Enter) { view.Apply?.Invoke(); return; }
+            if (key.Control && key.Text is "a" or "A" || key.Text == "\u0001")
+            {
+                var matches = page.Filter(view);
+                bool clear = matches.All(c => selected.Contains(c.Id));
+                foreach (var row in matches)
+                    if (clear) selected.Remove(row.Id);
+                    else selected.Add(row.Id);
+                return;
+            }
+            if (key.Code == TerminalKey.Space || key.Text == " ")
+            {
+                var matches = page.Filter(view);
+                if (matches.Length > 0) matches[page.Index].Open();
+                return;
+            }
+        }
         if (page.Searching && Printable(key))
         {
             if (page.Query.Length + key.Text.Length <= 256) page.Search(page.Query + key.Text);
@@ -255,7 +279,6 @@ internal sealed class Navigation(params Page[] roots)
         if (!page.Confirm && !key.Paste && key.Text == "/") { page.Searching = true; return; }
         if (!page.Searching && !key.Paste && key.Text is "q" or "Q") { Quit = true; return; }
 
-        var view = page.Content();
         var choices = page.Filter(view);
         int n = choices.Length;
         int delta = key.Code switch
@@ -279,10 +302,9 @@ internal sealed class Navigation(params Page[] roots)
         else if (key.Code == TerminalKey.F2) view.Apply?.Invoke();
         else if (key.Code == TerminalKey.Enter && !page.Searching && n == 0) Back();
         else if (key.Code == TerminalKey.Enter && n > 0) choices[page.Index].Open();
-        else if (!page.Searching && key.Text == " " && !key.Paste && n > 0) choices[page.Index].Toggle?.Invoke();
-        else if (!page.Confirm && !page.Searching && !key.Paste && key.Text is [>= '1' and <= '9'])
+        else if (page.Numbered(view, n) && !key.Paste && key.Text is [>= '0' and <= '9'])
         {
-            int offset = key.Text[0] - '1';
+            int offset = key.Text == "0" ? 9 : key.Text[0] - '1';
             if (offset >= Visible || page.Top + offset >= n) return;
             page.Index = page.Top + offset;
             page.Selection = choices[page.Index].Id;

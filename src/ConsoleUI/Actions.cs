@@ -204,7 +204,7 @@ internal sealed partial class Tui
         HashSet<string> selected = [];
         var parent = nav.Page;
         string action = rename ? "Review names" : "Sync";
-        void Toggle(string id) { if (!selected.Remove(id)) selected.Add(id); }
+
         void Review()
         {
             if (selected.Count == 0) { nav.Notice = "Select one or more deployments"; return; }
@@ -223,13 +223,17 @@ internal sealed partial class Tui
                     details));
             });
         }
+        PickRows(action, deployments.Where(b => b.Included).Select(b =>
+            (b.Row.Id, $"{b.Row.Alias} · {b.Row.Model}")), selected, Review);
+    }
+
+    private void PickRows(string action, IEnumerable<(string Id, string Label)> rows, HashSet<string> selected, Action review)
+    {
+        void Toggle(string id) { if (!selected.Remove(id)) selected.Add(id); }
         nav.Push(() => new($"{action}   {selected.Count} selected",
-            deployments.Where(b => b.Included).Select(b =>
-            {
-                string id = b.Row.Id;
-                return new Choice(id, $"{(selected.Contains(id) ? "[x]" : "[ ]")} {b.Row.Alias} · {b.Row.Model}",
-                    () => Toggle(id), id, () => Toggle(id));
-            }), null, "Space / Enter toggle   F2 review   / search   Esc back", Review));
+            rows.Select(row => new Choice(row.Id, $"{(selected.Contains(row.Id) ? "[x]" : "[ ]")} {row.Label}",
+                () => Toggle(row.Id), row.Id)), Hint: "Space toggle   Ctrl+A all/none   Enter review   / filter   Esc back",
+            Apply: review, Selected: selected));
     }
 
     private void PreviewSync(IReadOnlySet<string>? selection, string? provider = null)

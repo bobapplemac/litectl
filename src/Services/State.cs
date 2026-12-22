@@ -27,7 +27,7 @@ internal sealed record SyncRecord(string Provider, string Route, string? Credent
 internal enum ActionKind
 {
     Add, Rename, Enable, Disable, Remove, Sync, AutoDisable, CreateKey, UpdateKey,
-    PauseModel, ResumeModel,
+    PauseModel, ResumeModel, Path,
     [JsonStringEnumMemberName("Adopt")] LegacyAdopt // Only for recovery of interrupted beta 1 writes.
 }
 

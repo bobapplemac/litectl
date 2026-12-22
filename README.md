@@ -30,10 +30,10 @@ A self-contained review binary needs no SDK. Put it in its own writable director
 | --- | --- |
 | Tab / Shift+Tab | Switch between Deployments, Models, Providers and Settings |
 | Up / Down / Enter | Move and open |
-| 1–9 | Open a visible numbered choice |
+| 1–9, 0 | Open a visible choice in a single-choice menu of up to ten items. 0 selects the tenth. |
 | / | Search a menu. In a results list just type, including digits and spaces. |
 | F2 in deployment lists | Cycle sorting by display name, model path and status |
-| Space / F2 in batch selection | Select rows and review a batch |
+| Space / Ctrl+A / Enter in batch selection | Toggle one row, toggle all matches, review the selection |
 | PgUp / PgDn | Scroll details or page through results |
 | Left / Right, Home / End | Move within a field. Backspace and Delete edit at the cursor. |
 | Esc | Clear a search, cancel an edit or go back. At a tab root, ask before quitting. |
@@ -56,7 +56,7 @@ Choose **Settings → Synchronization → Automatic sync** for hourly, six-hour,
 
 Read the [migration and operations guide](docs/OPERATIONS.md). Stop the old reconciler and review **Deployments → All visible deployments** before the next scheduled sync. Select any models you want to exclude. Back up settings and `data/` together. Exclusions are local. A fresh profile includes all eligible models. Review prices and limits in the dry run.
 
-Under **Settings → Naming → Include lab in model path**, choose `openrouter/amazon/ergo-1.0` (default) or `openrouter/ergo-1.0`. The setting applies to new deployments and approved renames. [OpenCode supplies the instance prefix](docs/OPERATIONS.md#multiple-litellm-instances).
+Under **Settings → Naming → Include lab in model path**, choose `openrouter/amazon/ergo-1.0` (default) or `openrouter/ergo-1.0`. Changing the setting online previews existing paths. Apply alias-only changes to all eligible deployments or a selection, save the setting alone, or cancel. Sync preserves existing paths. [OpenCode supplies the instance prefix](docs/OPERATIONS.md#multiple-litellm-instances).
 
 Under **Settings → Naming → Provider suffix**, choose **Every model** (default) or **Duplicate titles only**. A full sync updates client labels such as `Ergo 1.0 · OpenRouter` without changing routing IDs.
 

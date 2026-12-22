@@ -45,6 +45,9 @@ internal sealed record Registry(Canonical[] Models, Dictionary<string, string> R
 
 internal sealed record ModelName(string Id, string Title, bool Provisional = false)
 {
+    public string Alias(string provider, bool includeLab) =>
+        Registry.Key(provider, includeLab ? Id : Id[(Id.IndexOf('/') + 1)..]);
+
     public static bool Valid(string? id, string? title) =>
         id is { Length: <= 256 } && Regex.IsMatch(id, @"^[a-z0-9~][a-z0-9_.~-]*/[a-z0-9][a-z0-9_.:+-]*\z")
         && title is { Length: <= 256 } && Deployment.ValidIdentity(title);
@@ -56,7 +59,7 @@ internal sealed record Offering(ProviderDefinition Provider, CatalogModel Model,
     public string? SourceLab { get; init; }
     public string Key => Registry.Key(Provider.Id, Route);
     public bool IncludeLab { get; init; } = true;
-    public string Alias => Registry.Key(Provider.Id, IncludeLab || Dynamic ? Name.Id : Name.Id[(Name.Id.IndexOf('/') + 1)..]);
+    public string Alias => Name.Alias(Provider.Id, IncludeLab || Dynamic);
     public string Lab => Name.Id.Split('/')[0];
     public string Label => Variants.Length == 0 ? "Default" : string.Join(", ", Variants);
 }

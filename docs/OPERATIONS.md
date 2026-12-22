@@ -9,7 +9,7 @@ Use a test gateway first. The management target tested for this beta was LiteLLM
 3. Run `litectl doctor`. Check access to `GET /model/info`, targeted reads and named credential lookups. Permission for a concrete ID can differ from permission for a newly created one. Inventory is key-scoped. Provide full visibility of the global deployments you intend to manage. Verify write grants independently on a test target. Doctor never writes or sends inference.
 4. Check **Providers**. A verified name establishes visibility of a named credential. It does not verify the key inside it. Associate a different primary name for new deployments if needed. Existing rows continue using the exact credential already bound to them.
 5. Open **Deployments → All visible deployments**. Every supported global database deployment is included by default, including those added through LiteLLM. Choose **Exclude from sync** on a row to keep its fields under manual control. The **Filter deployments → Excluded from sync** filter helps you find it again.
-6. Run `litectl sync --dry-run`. Check the target IDs, titles, limits, capabilities and rates. Ordinary sync keeps existing aliases. For optional renames choose **Manage deployment → Review name and alias** on a deployment or **Settings → Naming → Needs review → Review names in bulk** with Space and F2. Renaming can break sessions, scripts and key allowlists. Verify downstream discovery using an inference-scoped key before enabling cron.
+6. Run `litectl sync --dry-run`. Check the target IDs, titles, limits, capabilities and rates. Ordinary sync keeps existing aliases. For optional renames choose **Manage deployment → Review name and alias** on a deployment or **Settings → Naming → Needs review → Review names in bulk** with Space and Enter. Renaming can break sessions, scripts and key allowlists. Verify downstream discovery using an inference-scoped key before enabling cron.
 
 ### Upgrading from the first beta
 
@@ -27,10 +27,12 @@ A model release, provider route and LiteLLM deployment ID have different jobs. F
 
 **Settings → Naming** shows exceptions for this gateway. Routine matches stay out of the list.
 
-- **Include lab in model path** defaults to on. Turn it off (`include_lab = false` under `[naming]`) for aliases like `openrouter/ergo-1.0`. This leaves the upstream route, internal lab, title and variants intact. Dynamic routes keep their namespace. New deployments use the selected format. To update existing aliases, choose **Review existing model paths**, mark rows with Space and press F2. Check the full preview, including any metadata or billing changes, before confirming. Models from two labs can collide when shortened. Choose distinct model IDs or keep the lab enabled.
+- **Include lab in model path** defaults to on. Turn it off (`include_lab = false` under `[naming]`) for aliases like `openrouter/ergo-1.0`. This leaves the upstream route, internal lab, title and variants intact. Dynamic routes keep their namespace. Changing this option online previews both directions. Review old → new paths with PgUp/PgDn. Choose **Apply to all eligible deployments**, **Select individual deployments**, **Save setting only** or **Cancel**. Offline you can save the preference alone. Choose **Review existing model paths** to migrate later.
+  - Only included deployments with a known identity and matching path qualify. Sync or review unknown names first. Custom paths and collisions are skipped. Only `model_name` is sent to LiteLLM. Old client references may break.
+  - Combined changes save the preference after all selected aliases verify. If interrupted, verified changes remain. Check pending actions and preview again before retrying.
 - **Lab mappings** replace the lab in proposed aliases across providers. For example, map both `zhipuai` and `zai-org` to `z-ai`. New releases and variants inherit those rules. Titles and upstream requests stay intact. Map directly to the preferred lab. Chains and cycles are rejected.
 - **Model overrides** lists corrections for specific releases. Edit a deployed model here or choose **Manage deployment → Review name and alias** on its deployment. A correction can carry across providers for an unambiguous full canonical ID. Inferred matches stay specific to the route. Forgetting a correction leaves the current deployment untouched.
-- **Needs review** checks included deployments against the available catalogs for uncertain matches, disagreements and alias collisions. Choose **Review names in bulk** here to select models with Space and preview with F2.
+- **Needs review** checks included deployments against the available catalogs for uncertain matches, disagreements and alias collisions. Choose **Review names in bulk** here to select models with Space and preview with Enter.
 
 When editing a lab in **Edit lab, model and title**, choose whether the change applies to that model alone or establishes a lab mapping. Keep variant suffixes and revisions in the model ID. Enter the title without the automatic provider suffix.
 
@@ -55,7 +57,7 @@ Open **Providers** to see connection status and deployment counts. **Connected**
 
 Open **Deployments → All visible deployments** or a filtered list to compare the stored LiteLLM display name and public model path. Missing titles appear as `(no display name)`. The path is the LiteLLM alias, without the OpenCode instance prefix. Type to search either value. On narrow terminals the path appears below the title. A long row expands when highlighted.
 
-Press **F2** to cycle through display name (default), model path and status. The selection and search stay in place. Status sorting puts exceptions first. Ordinary included rows have no badge. The summary includes disabled models that still participate in metadata sync. Batch selection keeps its separate F2 review shortcut.
+Press **F2** to cycle through display name (default), model path and status. The selection and search stay in place. Status sorting puts exceptions first. Ordinary included rows have no badge. The summary includes disabled models that still participate in metadata sync. Batch lists have no numbered shortcuts. Use Up/Down to move, Space to toggle a row and Enter (or F2) to review. Type **/** to filter. Ctrl+A selects all matching rows, or clears them when all matching rows are selected. Hidden selections stay selected.
 
 ## Authoritative sync
 

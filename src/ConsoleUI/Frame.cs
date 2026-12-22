@@ -98,13 +98,14 @@ internal static partial class Frame
                     r += table.Height + (focus ? extra : 0);
                     continue;
                 }
-                string number = page.Searching || page.Confirm ? "" : i < 9 ? $"{i + 1}  " : "   ";
+                string number = page.Numbered(view, n) ? $"{(i + 1) % 10}  " : "";
                 Line(r++, (focus ? "> " : "  ") + number + choices[i + page.Top].Label, focus ? Bold + accent : choices[i + page.Top].Warning && accent != "" ? "\x1b[33m" : "");
             }
+            string shortcut = page.Numbered(view, n) ? (n == 10 ? "1–9,0   " : n == 1 ? "1   " : $"1–{n}   ") : "";
             footer = page.Confirm ? "Up/Down select   Enter confirm   Esc cancel   Q quit"
                 : page.Searching ? "Type to filter   Enter open   Esc clear/back   Tab switch"
-                : nav.AtRoot ? "1-9 / Enter   / search   Tab / Shift+Tab   Esc confirm quit   Q quit"
-                : "1-9 choose   / search   Enter open   Esc back   Tab switch   Q quit";
+                : nav.AtRoot ? shortcut + "Enter   / search   Tab / Shift+Tab   Esc confirm quit   Q quit"
+                : shortcut + "/ search   Enter open   Esc back   Tab switch   Q quit";
             if (n == 0 && !page.Searching) footer = "Enter / Esc back   Q quit";
             if (view.Hint != null && (!page.Searching || view.Apply != null)) footer = view.Hint;
             if (n > nav.Visible) footer = $"{page.Index + 1}/{n}   " + footer;

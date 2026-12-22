@@ -206,4 +206,50 @@ public class NavigationTests
         Assert.Null(nav.Input);
         Assert.Equal(0, input.Value.Length);
     }
+
+    [Fact]
+    public void BulkKeysRespectFilterAndNeverUseNumericShortcuts()
+    {
+        var nav = Build();
+        HashSet<string> selected = [];
+        int reviews = 0;
+        string[] ids = ["alpha", "beta1", "beta2"];
+        nav.Push(() => new("Pick", ids.Select(id => new Choice(id, "[ ] " + id, () =>
+        {
+            if (!selected.Remove(id)) selected.Add(id);
+        })), Apply: () => reviews++, Selected: selected));
+        Assert.Contains("> [ ] alpha", string.Join('\n', Frame.Render(nav, 100, 24, "blue")));
+        nav.Handle(Key.TextKey("2"));
+        Assert.Empty(selected);
+        nav.Handle(new(TerminalKey.Space));
+        nav.Handle(new(TerminalKey.Down));
+        nav.Handle(Key.TextKey(" "));
+        nav.Handle(Key.TextKey("/"));
+        nav.Handle(Key.TextKey("beta"));
+        nav.Handle(new(TerminalKey.Unknown, "a", Control: true));
+        Assert.Equal(3, selected.Count);
+        nav.Handle(Key.TextKey("\u0001"));
+        Assert.Equal("alpha", Assert.Single(selected));
+        nav.Handle(Key.TextKey("2"));
+        nav.Handle(new(TerminalKey.Space));
+        Assert.Contains("beta2", selected);
+        nav.Handle(new(TerminalKey.Enter));
+        Assert.Equal(1, reviews);
+        Assert.Equal(2, selected.Count);
+    }
+
+    [Theory]
+    [InlineData(10)]
+    [InlineData(11)]
+    public void OnlySmallMenusGetNumbers(int count)
+    {
+        var nav = Build();
+        int opened = 0;
+        nav.Push(() => new("Menu", Enumerable.Range(1, count).Select(i => new Choice($"{i}", $"Row {i}", () => opened = i))));
+        string frame = string.Join('\n', Frame.Render(nav, 100, 24, "blue"));
+        Assert.Equal(count == 10, frame.Contains("0  Row 10"));
+        nav.Handle(Key.TextKey("1"));
+        nav.Handle(Key.TextKey("0"));
+        Assert.Equal(count == 10 ? 10 : 0, opened);
+    }
 }

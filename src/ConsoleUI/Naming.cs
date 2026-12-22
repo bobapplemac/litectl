@@ -49,14 +49,14 @@ internal sealed partial class Tui
 
     private void PathSettings() => nav.Push(() => new("Include lab in model path",
         [
-            new("toggle", settings.IncludeLab ? "Omit lab from new paths" : "Include lab in new paths",
-                () => Change("naming.include_lab", !settings.IncludeLab)),
-            .. online ? new[] { new Choice("review", "Review existing model paths", () => SelectDeployments(true)) } : []
+            new("toggle", settings.IncludeLab ? "Omit lab from model paths" : "Include lab in model paths",
+                () => PreviewPaths(!settings.IncludeLab)),
+            .. online ? new[] { new Choice("review", "Review existing model paths", () => PreviewPaths(settings.IncludeLab)) } : []
         ],
         [
             "On    openrouter/amazon/ergo-1.0" + (settings.IncludeLab ? "   current" : ""),
             "Off   openrouter/ergo-1.0" + (!settings.IncludeLab ? "   current" : ""),
-            "Only new models and approved renames use this setting.",
+            online ? "Preview existing aliases before saving." : "Offline saves affect new paths only.",
             "Sync preserves paths. Renames can break client references."
         ]));
 

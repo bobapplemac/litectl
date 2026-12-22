@@ -55,6 +55,7 @@ internal sealed partial class Manager
         var id = plan.Id;
         var history = plan.History;
         var create = plan.Kind == ActionKind.Add;
+        var path = plan.Kind == ActionKind.Path;
         var remove = plan.Kind == ActionKind.Remove;
         var providerChange = plan.Kind is ActionKind.PauseModel or ActionKind.ResumeModel;
         var block = providerChange || plan.Kind is ActionKind.Enable or ActionKind.Disable or ActionKind.AutoDisable;
@@ -66,17 +67,17 @@ internal sealed partial class Manager
         if (!remove)
         {
             var provider = Enabled(files, plan.Provider);
-            string scope = providerChange || plan.Kind is ActionKind.Enable or ActionKind.Disable
+            string scope = path || providerChange || plan.Kind is ActionKind.Enable or ActionKind.Disable
                 ? Disk.Hash(provider.Unresolved) : api.CatalogScope(provider);
             if (scope != plan.Scope) throw new ConfigurationError(Changed);
         }
         IReadOnlyList<Deployment>? inventory = null;
-        if (create || remove || block || plan.Offer != null)
+        if (path || create || remove || block || plan.Offer != null)
         {
             inventory = await api.Inventory(token);
-            if (plan.Offer != null && inventory.Any(r => r.Id != id && r.Alias.Equals(plan.Alias, StringComparison.OrdinalIgnoreCase)))
+            if ((path || plan.Offer != null) && inventory.Any(r => r.Id != id && r.Alias.Equals(plan.Alias, StringComparison.OrdinalIgnoreCase)))
                 throw new ConfigurationError("Alias in use. " + Changed);
-            if (block || remove)
+            if (path || block || remove)
             {
                 var siblings = Routes.Siblings(inventory, plan.Row);
                 if (siblings.Length != plan.Siblings.Length || !plan.Siblings.All(s => siblings.Any(r => Changes.Same(s, r))))
@@ -116,7 +117,7 @@ internal sealed partial class Manager
             && (await api.Lookup(name, token)).Status == Access.Verified;
         var pending = new Pending(plan.Kind, id, plan.Provider, plan.Row.Credential, DateTimeOffset.UtcNow,
             history, plan.Alias, plan.Blocked, plan.Changes.Desired,
-            block || remove ? plan.Siblings.ToDictionary(r => r.Id, Routes.Sibling) : null, plan.Decision,
+            path || block || remove ? plan.Siblings.ToDictionary(r => r.Id, Routes.Sibling) : null, plan.Decision,
             Routes.Fingerprint(plan.Row));
 
         if (!create && !remove && !block && plan.Row.Alias == plan.Alias && plan.Changes.Delta.Length == 0)
@@ -133,6 +134,7 @@ internal sealed partial class Manager
             if (create) await api.Create(plan.Changes.Payload(plan.Row, plan.Alias, true), token);
             else if (block) await api.SetBlocked(id, plan.Blocked!.Value, token);
             else if (remove) await api.DeleteDeployment(id, token);
+            else if (path) await api.Patch(id, new { model_name = plan.Alias }, token);
             else await api.Patch(id, plan.Changes.Payload(plan.Row, plan.Alias, false), token);
         }
         catch (ApiError e) when (!e.MayHaveCommitted)
@@ -154,7 +156,7 @@ internal sealed partial class Manager
             if (checkCredential) await api.VerifyCredential(plan.Row.Credential!, token);
             VerifySiblings(pending, after);
         }
-        else await Verify(pending, token);
+        else await Verify(pending, token, path ? plan.Row : null);
         Complete(state, pending);
     }
 
@@ -165,10 +167,11 @@ internal sealed partial class Manager
                 throw new ConfigurationError("Sibling verification failed. Check LiteLLM before continuing.");
     }
 
-    private async Task Verify(Pending pending, CancellationToken token)
+    private async Task Verify(Pending pending, CancellationToken token, Deployment? before = null)
     {
         var saved = await api.Read(pending.Target, token);
-        if (!saved.CanWrite || Routes.Fingerprint(saved) != (pending.Fingerprint ?? pending.History?.Fingerprint)
+        if (before != null && !Changes.Same(before with { Alias = pending.Alias! }, saved)
+            || !saved.CanWrite || Routes.Fingerprint(saved) != (pending.Fingerprint ?? pending.History?.Fingerprint)
             || saved.Alias != pending.Alias || pending.Blocked != null && saved.Blocked != pending.Blocked
             || saved.Provider != null && saved.Provider != pending.Provider
             || pending.Fields!.Any(p => !Changes.Equal(Changes.Current(saved, p.Key), p.Value, p.Key)))

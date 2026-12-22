@@ -58,7 +58,7 @@ try:
     expect(b"Automatic sync", b"2")
     expect(b"Synchronization", b"\x1b")
     expect(b"Lab mappings", b"3")
-    expect(b"Omit lab from new paths", b"2")
+    expect(b"Omit lab from model paths", b"2")
     expect(b"Lab mappings", b"\x1b")
     expect(b"Add mapping", b"3")
     expect(b"Original lab", b"1")

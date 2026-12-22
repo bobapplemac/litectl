@@ -16,6 +16,7 @@ internal sealed class FakeGateway : HttpMessageHandler
     public bool DenyLookup { get; set; }
     public bool DenyCatalog { get; set; }
     public bool LoseReply { get; set; }
+    public string[] LastPatchFields { get; private set; } = [];
     public bool IgnorePatch { get; set; }
     public bool Stale { get; set; }
     public int? Total { get; set; }
@@ -112,6 +113,7 @@ internal sealed class FakeGateway : HttpMessageHandler
         else if (path.StartsWith("/model/") && path.EndsWith("/update"))
         {
             string id = Uri.UnescapeDataString(path.Split('/')[2]);
+            LastPatchFields = body.Select(p => p.Key).ToArray();
             if (body["model_info"] != null) Assert.Equal(id, body["model_info"]!["id"]!.GetValue<string>());
             if (!IgnorePatch)
             {
