@@ -109,7 +109,7 @@ internal sealed partial class Tui
     {
         var groups = Filtered(provider).GroupBy(o => o.Group).Select(g => new
         {
-            g.Key, Main = g.OrderBy(o => o.Variants.Length).ThenBy(o => o.Synthetic).First(),
+            Items = g, Main = g.OrderBy(o => o.Variants.Length).ThenBy(o => o.Synthetic).First(),
             Count = g.Select(o => o.Provider.Id).Distinct().Count(), Words = string.Join(' ', g.Select(Keywords))
         });
         var sorted = catalogSort switch
@@ -120,11 +120,13 @@ internal sealed partial class Tui
         };
         string by = catalogSort switch { 1 => "Lab", 2 => "Providers", _ => "Model" };
         string Column(string name) => name == by ? name + (catalogSort == 2 ? " ↓" : " ↑") : name;
-        return new(provider ?? "Catalog", sorted.Select(g => new Choice(g.Key,
+        const string controls = "[F2] Sort  [F3] Filter  [F4] Refresh  ";
+        return new(provider ?? "Catalog", sorted.Select(g => new Choice(g.Items.Key,
             $"{Frame.CatalogCell(g.Main.CatalogTitle, 40)}  {Frame.Cell(g.Main.Lab, 18)}  {g.Count,5}",
-            () => Compare(g.Key, g.Main.CatalogTitle, provider), g.Words)),
+            () => OpenOffers(g.Items.ToArray(), g.Main.CatalogTitle), g.Words,
+            Hint: g.Items.Count() == 1 ? controls + "[Enter] Details  [Esc] Back" : controls + "[Enter] Compare  [Esc] Back")),
             Filters() == "none" ? [] : ["Filters   " + Filters()],
-            "[F2] Sort  [F3] Filter  [F4] Refresh  [Enter] Compare  [Esc] Back",
+            controls + "[Esc] Back",
             () => catalogSort = (catalogSort + 1) % 3, FilterMenu: FilterMenu, Refresh: () => Refresh(provider ?? "*"),
             Header: $"{Frame.Cell(Column("Model"), 40)}  {Frame.Cell(Column("Lab"), 18)}  {Column("Providers")}");
     }
@@ -136,11 +138,32 @@ internal sealed partial class Tui
                 + n.ToString("0.######################", CultureInfo.InvariantCulture)
             : o.Model.ConditionalPricing && !o.Synthetic && !o.Model.Expired && o.Model.Pricing.Count != 0 ? "Varies" : "—";
 
-    private void Compare(string group, string title, string? provider)
+    private void OpenOffers(Offering[] list, string title)
     {
-        var list = Filtered(provider).Where(o => o.Group == group).ToArray();
+        void Show(Offering[] items)
+        {
+            if (items.Length == 1) Detail(items[0]);
+            else Compare(items, title);
+        }
+
+        if (offline || !list.Any(o => !o.Synthetic && o.Provider.Diagnostics is { EndpointPricing: not null } or { AimlChatSchema: true })) { Show(list); return; }
+        var reader = api;
+        Run("Checking rates and capabilities", async ct =>
+        {
+            for (int i = 0; i < list.Length; i++)
+            {
+                var o = list[i];
+                if (!o.Synthetic && o.Provider.Diagnostics is { EndpointPricing: not null } or { AimlChatSchema: true })
+                    list[i] = o with { Model = await reader.Details(o.Provider, o.Model, ct) };
+            }
+            return list;
+        }, Show);
+    }
+
+    private void Compare(Offering[] items, string title)
+    {
         int order = 0;
-        void Show(Offering[] items) => nav.Push(() =>
+        nav.Push(() =>
         {
             var sorted = order switch
             {
@@ -163,18 +186,6 @@ internal sealed partial class Tui
                 $"[F2] Sort · {by}  [Enter] Details  [Esc] Back", () => order = (order + 1) % 4,
                 Header: Columns("Provider", "Variant", "Context", "Input", "Output"));
         }, results: true);
-        if (offline || !list.Any(o => !o.Synthetic && o.Provider.Diagnostics is { EndpointPricing: not null } or { AimlChatSchema: true })) { Show(list); return; }
-        var reader = api;
-        Run("Checking rates and capabilities", async ct =>
-        {
-            for (int i = 0; i < list.Length; i++)
-            {
-                var o = list[i];
-                if (!o.Synthetic && o.Provider.Diagnostics is { EndpointPricing: not null } or { AimlChatSchema: true })
-                    list[i] = o with { Model = await reader.Details(o.Provider, o.Model, ct) };
-            }
-            return list;
-        }, Show);
     }
 
     private static string Field(string field) => field == SupportedParameters.Field ? "OpenAI parameters" : field.Replace("supports_", "").Replace('_', ' ');

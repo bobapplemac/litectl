@@ -3,7 +3,8 @@ using XenoAtom.Terminal;
 
 namespace Litectl.ConsoleUI;
 
-internal sealed record Choice(string Id, string Label, Action Open, string? Keywords = null, bool Warning = false, DeploymentItem? Item = null);
+internal sealed record Choice(string Id, string Label, Action Open, string? Keywords = null, bool Warning = false, DeploymentItem? Item = null,
+    string? Hint = null);
 
 internal sealed record View(string Title, IEnumerable<Choice> Choices, IEnumerable<string>? Lines = null,
     string? Hint = null, Action? Apply = null, string? Crumb = null, DeploymentList? List = null,

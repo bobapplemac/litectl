@@ -118,6 +118,7 @@ internal static partial class Frame
                 : shortcut + "[Enter] Open  [/] Search  [Esc] Back  [Tab] Switch  [Ctrl+C] Quit";
             if (n == 0 && !page.Searching) footer = "[Enter/Esc] Back  [Ctrl+C] Quit";
             if (view.Hint != null && (!page.Searching || view.Apply != null)) footer = view.Hint;
+            if (n > 0 && choices[page.Index].Hint is { } hint) footer = hint;
             if (n > nav.Visible) footer = $"{page.Index + 1}/{n}   " + footer;
         }
 

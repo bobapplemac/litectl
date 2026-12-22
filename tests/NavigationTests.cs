@@ -12,6 +12,30 @@ public class NavigationTests
     }
 
     [Fact]
+    public void SelectedHintAndSearchSurviveDirectDetailNavigation()
+    {
+        var nav = Build();
+        nav.Push(() => new("Catalog", [
+            new("other", "Other", () => { }),
+            new("base", "DeepSeek", () => { }, Hint: "[Enter] Compare"),
+            new("variant", "DeepSeek (Uncensored)", () => nav.Message("Details"), Hint: "[Enter] Details")
+        ], Hint: "[Esc] Back", Apply: () => { }), results: true);
+        string Footer() => Frame.Render(nav, 100, 24, "blue")[^1];
+        nav.Handle(Key.TextKey("deep"));
+        Assert.Contains("[Enter] Compare", Footer());
+        nav.Handle(new(TerminalKey.Down));
+        Assert.Contains("[Enter] Details", Footer());
+        nav.Handle(new(TerminalKey.Enter));
+        Assert.Equal("Details", nav.Page.Label);
+        nav.Handle(new(TerminalKey.Escape));
+        Assert.Equal("deep", nav.Page.Query);
+        Assert.Equal("variant", nav.Page.Selection);
+        Assert.Contains("[Enter] Details", Footer());
+        nav.Handle(Key.TextKey("xyz"));
+        Assert.DoesNotContain("[Enter]", Footer());
+    }
+
+    [Fact]
     public void RootEscapeAsksOnEveryTabAndOnlyConfirmationQuits()
     {
         var nav = Build();
