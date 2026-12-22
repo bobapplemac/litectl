@@ -8,6 +8,9 @@ internal sealed record CatalogModel(string Id, string[] AlternateIds, string[] A
     string? Replacement, bool ConditionalPricing, IReadOnlyDictionary<string, object> ModelInfo,
     IReadOnlyDictionary<string, object> Pricing, IReadOnlyList<string> Warnings)
 {
+    // Summary rates are for browsing only. Sync requires verified endpoint pricing.
+    public decimal? ListedInput { get; init; }
+    public decimal? ListedOutput { get; init; }
     public bool? BackendAvailable { get; init; }
     public bool InvalidParameters { get; init; }
     public bool FreeRoute { get; init; }
@@ -129,12 +132,20 @@ internal static class Catalog
             var text = node.ValueKind == JsonValueKind.String ? node.GetString() : null;
             return text is { Length: > 0 and <= 512 } && !text.Any(char.IsControl) ? text : null;
         }
+        decimal? Listed(string field, string path)
+        {
+            if (provider.Diagnostics?.EndpointPricing != "openuncensored") return null;
+            try { return Metadata.Evaluate(field, new(Path: path), row) as decimal?; }
+            catch (Exception e) when (e is FormatException or OverflowException) { return null; }
+        }
         var identity = provider.Identity;
         var model = new CatalogModel(id, alternate, aliases, Text(identity?.TitlePath), Text(identity?.DeveloperPath),
             Repository(Text(identity?.WeightsPath)), Repository(Text(identity?.BasePath)), expiry,
             Text(provider.Diagnostics?.RetirementPath), Text(provider.Diagnostics?.ReplacementPath),
             conditionalPricing, fields, pricing, warnings)
         {
+            ListedInput = Listed("input_cost_per_token", "$.pricing.prompt"),
+            ListedOutput = Listed("output_cost_per_token", "$.pricing.completion"),
             BackendAvailable = provider.Diagnostics?.EndpointPricing == "openuncensored" ? OpenUncensored.Availability(row) : null,
             InvalidParameters = invalidParameters,
             FreeRoute = provider.Diagnostics?.ExpiryPath == "$.free_until" && id.EndsWith("-free", StringComparison.OrdinalIgnoreCase)

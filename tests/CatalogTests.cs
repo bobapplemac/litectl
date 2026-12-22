@@ -28,6 +28,49 @@ public class CatalogTests : Temporary
         Assert.All(catalog.Models, model => Assert.DoesNotContain(model.Warnings,s => s.Contains("Invalid")));
     }
 
+    [Theory]
+    [InlineData(74)]
+    [InlineData(104)]
+    public void ProviderCatalogUsesListedRatesWithoutChangingSyncPricing(int width)
+    {
+        var provider = Definition("openuncensored");
+        var listing = JsonSerializer.SerializeToElement(new { data = new[] { new
+        {
+            id = "deepseek-v4.1-flash-1017-uncensored", context_length = 1000000,
+            pricing = new { prompt = "0.00000033", completion = "0.00000132" }
+        } } });
+        var model = Assert.Single(Catalog.Normalize(provider, listing).Models);
+        Assert.Empty(model.Pricing);
+        Assert.True(model.ConditionalPricing);
+        var offer = Resolver.Resolve(provider, model);
+        var row = ConsoleUI.Tui.ProviderRow(offer, width);
+        Assert.Contains("(Uncensored)", row);
+        Assert.Contains("1,000,000", row);
+        Assert.Contains("$0.33*", row);
+        Assert.EndsWith("$1.32*", row);
+        Assert.True(row.Length <= width);
+        Assert.Equal(width == 104, row.Contains("deepseek"));
+        Assert.DoesNotContain("$", ConsoleUI.Tui.ProviderRow(offer with { Model = model with { Expiry = "2000-01-01" } }, width));
+    }
+
+    [Fact]
+    public void ProviderRowsKeepFreeEstimatesAndUnknownPricesDistinct()
+    {
+        var original = Resolver.List(Definition("openrouter"), Snapshot("openrouter")).First();
+        var model = original.Model with
+        {
+            ConditionalPricing = false, Warnings = [EndpointPrices.Estimate],
+            Pricing = new Dictionary<string, object> { ["input_cost_per_token"] = 0m, ["output_cost_per_token"] = 0.000002m }
+        };
+        var offer = original with { Model = model };
+        var row = ConsoleUI.Tui.ProviderRow(offer, 74);
+        Assert.Contains("Free", row);
+        Assert.EndsWith("~$2", row);
+        var synthetic = ConsoleUI.Tui.ProviderRow(offer with { Synthetic = true }, 74);
+        Assert.Equal(3, synthetic.Count(c => c == '—'));
+        Assert.DoesNotContain("Free", synthetic);
+    }
+
     [Fact]
     public void ComposeVariantsPreservesProviderEvidence()
     {

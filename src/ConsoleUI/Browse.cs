@@ -12,7 +12,8 @@ internal sealed partial class Tui
 
     private string? labFilter, providerFilter;
     private bool hideAdded, dynamicOnly;
-    private int catalogSort;
+    private int catalogSort, providerSort;
+    private int catalogWidth = 74;
 
     private View Catalog() => Results(null);
 
@@ -83,13 +84,18 @@ internal sealed partial class Tui
         return value.ValueKind == JsonValueKind.Number && value.TryGetDecimal(out var number) ? number : null;
     }
 
-    private static decimal? PerMillion(Offering o, string field) =>
-        !o.Model.Expired && !o.Model.ConditionalPricing && Number(o, field) is decimal n && n <= decimal.MaxValue / 1_000_000
-            ? n * 1_000_000 : null;
+    private static decimal? PerMillion(Offering o, string field, bool listed = false)
+    {
+        if (o.Synthetic || o.Model.Expired || !listed && o.Model.ConditionalPricing) return null;
+        decimal? rate = null;
+        if (listed) rate = field == "input_cost_per_token" ? o.Model.ListedInput : o.Model.ListedOutput;
+        rate ??= Number(o, field);
+        return rate is >= 0 and <= decimal.MaxValue / 1_000_000 ? rate * 1_000_000 : null;
+    }
 
     private bool Eligible(Offering o) => (!connectedOnly || state.Connected(o.Provider, credentials))
         && (minimumContext == null || Number(o, "max_input_tokens") >= minimumContext)
-        && (maximumPrice == null || PerMillion(o, "input_cost_per_token") <= maximumPrice)
+        && (maximumPrice == null || PerMillion(o, "input_cost_per_token", listed: true) <= maximumPrice)
         && capabilities.All(c => Fact(o, c).ValueKind == JsonValueKind.True);
 
     private IEnumerable<Binding> Matches(Offering o) => deployments.Where(b => b.Provider?.Id == o.Provider.Id
@@ -107,36 +113,73 @@ internal sealed partial class Tui
 
     private View Results(string? provider)
     {
+        bool single = (provider ?? providerFilter) != null;
+        bool showLab = !single || catalogWidth >= 86;
+        int sort = single ? providerSort : catalogSort;
+        if (!showLab && sort == 1) sort = 0;
         var groups = Filtered(provider).GroupBy(o => o.Group).Select(g => new
         {
-            Items = g, Main = g.OrderBy(o => o.Variants.Length).ThenBy(o => o.Synthetic).First(),
+            Items = g, Main = g.OrderBy(o => o.Synthetic).ThenBy(o => o.Variants.Length).First(),
             Count = g.Select(o => o.Provider.Id).Distinct().Count(), Words = string.Join(' ', g.Select(Keywords))
         });
-        var sorted = catalogSort switch
+        var sorted = sort switch
         {
             1 => groups.OrderBy(g => g.Main.Lab).ThenBy(g => g.Main.CatalogTitle),
+            2 when single => groups.OrderByDescending(g => Number(g.Main, "max_input_tokens")).ThenBy(g => g.Main.CatalogTitle),
+            3 or 4 => groups.OrderBy(g => PerMillion(g.Main, sort == 3 ? "input_cost_per_token" : "output_cost_per_token", listed: true) ?? decimal.MaxValue)
+                .ThenBy(g => g.Main.CatalogTitle),
             2 => groups.OrderByDescending(g => g.Count).ThenBy(g => g.Main.CatalogTitle),
             _ => groups.OrderBy(g => g.Main.CatalogTitle)
         };
-        string by = catalogSort switch { 1 => "Lab", 2 => "Providers", _ => "Model" };
-        string Column(string name) => name == by ? name + (catalogSort == 2 ? " ↓" : " ↑") : name;
+        string by = sort switch { 1 => "Lab", 2 => single ? "Context" : "Providers", 3 => "Input", 4 => "Output", _ => "Model" };
+        string Column(string name) => name == by ? name + (sort == 2 ? " ↓" : " ↑") : name;
+        void Sort()
+        {
+            if (single) providerSort = !showLab && sort == 0 ? 2 : (sort + 1) % 5;
+            else catalogSort = (catalogSort + 1) % 3;
+        }
+        var lines = new List<string>();
+        if (Filters() != "none") lines.Add("Filters   " + Filters());
+        if (single) lines.Add("Listed USD per million tokens   ·   * Variable   ~ Estimate   — Unknown");
         const string controls = "[F2] Sort  [F3] Filter  [F4] Refresh  ";
         return new(provider ?? "Catalog", sorted.Select(g => new Choice(g.Items.Key,
-            $"{Frame.CatalogCell(g.Main.CatalogTitle, 40)}  {Frame.Cell(g.Main.Lab, 18)}  {g.Count,5}",
+            single ? ProviderRow(g.Main, catalogWidth)
+                : $"{Frame.CatalogCell(g.Main.CatalogTitle, 40)}  {Frame.Cell(g.Main.Lab, 18)}  {g.Count,5}",
             () => OpenOffers(g.Items.ToArray(), g.Main.CatalogTitle), g.Words,
             Hint: g.Items.Count() == 1 ? controls + "[Enter] Details  [Esc] Back" : controls + "[Enter] Compare  [Esc] Back")),
-            Filters() == "none" ? [] : ["Filters   " + Filters()],
-            controls + "[Esc] Back",
-            () => catalogSort = (catalogSort + 1) % 3, FilterMenu: FilterMenu, Refresh: () => Refresh(provider ?? "*"),
-            Header: $"{Frame.Cell(Column("Model"), 40)}  {Frame.Cell(Column("Lab"), 18)}  {Column("Providers")}");
+            lines, controls + "[Esc] Back", Sort, FilterMenu: FilterMenu, Refresh: () => Refresh(provider ?? "*"),
+            Header: single ? "  " + ProviderColumns(catalogWidth, Column("Model"), Column("Lab"), Column("Context"), Column("Input"), Column("Output"))
+                : $"{Frame.Cell(Column("Model"), 40)}  {Frame.Cell(Column("Lab"), 18)}  {Column("Providers")}");
+    }
+
+    internal static string ProviderRow(Offering o, int width) =>
+        ProviderColumns(width, o.CatalogTitle, o.Lab, Number(o, "max_input_tokens")?.ToString("N0", CultureInfo.InvariantCulture) ?? "—",
+            Price(o, listed: true), Price(o, "output_cost_per_token", listed: true));
+
+    private static string ProviderColumns(int width, string model, string lab, string context, string input, string output)
+    {
+        int labWidth = width >= 86 ? Math.Min(18, width - 76) : 0;
+        int modelWidth = Math.Clamp(width - 33 - (labWidth == 0 ? 0 : labWidth + 2), 12, 64);
+        string name = Frame.CatalogCell(model, modelWidth);
+        if (labWidth > 0) name += "  " + Frame.Cell(lab, labWidth);
+        // Never show a clipped numeric value as if it were a complete price.
+        if (context.Length > 10) context = "…";
+        if (input.Length > 10) input = "…";
+        if (output.Length > 10) output = "…";
+        return $"{name} {context,10} {input,10} {output,10}";
     }
 
     private string Registered(Offering offer) => !online ? "unknown" : Matches(offer).Any() ? "Added" : "Available";
 
-    private static string Price(Offering o, string field = "input_cost_per_token") =>
-        PerMillion(o, field) is decimal n ? n == 0 ? "Free" : (o.Model.Warnings.Contains(EndpointPrices.Estimate) ? "~$" : "$")
-                + n.ToString("0.######################", CultureInfo.InvariantCulture)
-            : o.Model.ConditionalPricing && !o.Synthetic && !o.Model.Expired && o.Model.Pricing.Count != 0 ? "Varies" : "—";
+    private static string Price(Offering o, string field = "input_cost_per_token", bool listed = false)
+    {
+        if (PerMillion(o, field, listed) is not decimal n)
+            return !listed && o.Model.ConditionalPricing && !o.Synthetic && !o.Model.Expired && o.Model.Pricing.Count != 0 ? "Varies" : "—";
+        bool variable = o.Model.ConditionalPricing || o.Model.ModelInfo.ContainsKey("off_peak_pricing");
+        if (n == 0) return listed && variable ? "$0*" : "Free";
+        string prefix = o.Model.Warnings.Contains(EndpointPrices.Estimate) ? "~$" : "$";
+        return prefix + n.ToString("0.######################", CultureInfo.InvariantCulture) + (listed && variable ? "*" : "");
+    }
 
     private void OpenOffers(Offering[] list, string title)
     {

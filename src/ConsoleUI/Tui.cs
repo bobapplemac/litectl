@@ -85,6 +85,7 @@ internal sealed partial class Tui
             while (!nav.Quit)
             {
                 var size = Terminal.Size;
+                catalogWidth = size.Columns - 6;
                 var frame = Frame.Render(nav, size.Columns, size.Rows, settings.Accent, Status(), busy);
                 Terminal.Write(Frame.Paint(frame, previous));
                 Terminal.Flush();
