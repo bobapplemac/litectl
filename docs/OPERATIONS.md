@@ -75,6 +75,8 @@ Known provider fields replace manual edits and restore cleared values. Zero, fal
 
 ### Credential labels
 
+New built-in deployments keep the upstream model ID intact and specify the adapter separately in `litellm_params.custom_llm_provider`. The adapters are `aiml`, `openrouter` and `custom_openai` for both compatible providers. Sync preserves previously prefixed routes.
+
 In LiteLLM use AI/ML API and OpenRouter for their native credentials. For Openference and OpenUncensored choose **OpenAI-Compatible Chat Completions** when adding credentials manually. litectl selects this automatically for new credentials on both providers. Keep the credential names `openference` and `openuncensored`. Their litectl routes use `custom_openai` and each provider’s own API base. Existing working credentials can stay as they are.
 
 ### Prices and notices

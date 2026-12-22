@@ -8,9 +8,9 @@ Start with [the template](../examples/providers/example.json) or one of the exam
 
 | Example | Adapter | Model template | Default credential | Count and end check |
 | --- | --- | --- | --- | --- |
-| [AI/ML API](../examples/providers/aimlapi.json) | `aiml` | `aiml/{modelId}` | `aimlapi` | Warn only |
-| [Openference](../examples/providers/openference.json) | `custom_openai` | `custom_openai/{modelId}` | `openference` | Warn only |
-| [OpenRouter](../examples/providers/openrouter.json) | `openrouter` | `openrouter/{modelId}` | `openrouter` | Eligible if fresh and complete |
+| [AI/ML API](../examples/providers/aimlapi.json) | `aiml` | `{modelId}` | `aimlapi` | Warn only |
+| [Openference](../examples/providers/openference.json) | `custom_openai` | `{modelId}` | `openference` | Warn only |
+| [OpenRouter](../examples/providers/openrouter.json) | `openrouter` | `{modelId}` | `openrouter` | Eligible if fresh and complete |
 | [OpenUncensored](../examples/providers/openuncensored.json) | `custom_openai` | `{modelId}` | `openuncensored` | Warn only |
 
 ## Requests and identity

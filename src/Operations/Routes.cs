@@ -99,7 +99,8 @@ internal sealed class Routes(ProviderFiles files, State state)
             // A native adapter can be explicit on a bare route or embedded in a prefixed one.
             // Generic OpenAI-compatible adapters always need other evidence.
             Narrow(providers.Where(p => Adapter(p) && p.LiteLlm.Adapter is not ("custom_openai" or "openai")
-                && (p.Id == p.LiteLlm.Adapter || p.LiteLlm.ModelTemplate == p.LiteLlm.Adapter + "/{modelId}")));
+                && (p.Id == p.LiteLlm.Adapter || (p.Id, p.LiteLlm.Adapter) == ("aimlapi", "aiml")
+                    || p.LiteLlm.ModelTemplate == p.LiteLlm.Adapter + "/{modelId}")));
         }
         if (candidates.Count != 1)
             return Skip("Unknown, conflicting or ambiguous routing evidence.");

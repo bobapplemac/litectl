@@ -18,8 +18,9 @@
   },
   "litellm": {
     "adapter": "aiml",
+    "credentialProvider": "AIML",
     "apiBase": "https://api.aimlapi.com/v1",
-    "modelTemplate": "aiml/{modelId}"
+    "modelTemplate": "{modelId}"
   },
   "sync": {
     "enabled": true

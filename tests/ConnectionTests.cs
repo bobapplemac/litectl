@@ -8,7 +8,8 @@ public class ConnectionTests : ManagerTests
     [Theory]
     [InlineData("openference", "OpenAI_Compatible", "custom_openai")]
     [InlineData("openuncensored", "OpenAI_Compatible", "custom_openai")]
-    [InlineData("openrouter", "openrouter", "openrouter")]
+    [InlineData("openrouter", "Openrouter", "openrouter")]
+    [InlineData("aimlapi", "AIML", "aiml")]
     public async Task CredentialLabelIsIndependentOfRoutingAndRotation(string id, string label, string adapter)
     {
         Assert.Equal(adapter, ProviderFiles.BuiltIns()[id].Definition.LiteLlm.Adapter);

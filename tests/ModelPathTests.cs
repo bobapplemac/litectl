@@ -12,6 +12,23 @@ public class ModelPathTests : ManagerTests
         return new Manager(Settings.Load(Config.FilePath), Api);
     }
 
+    [Theory]
+    [InlineData("aimlapi", "aiml")]
+    [InlineData("openrouter", "openrouter")]
+    [InlineData("openference", "custom_openai")]
+    [InlineData("openuncensored", "custom_openai")]
+    public async Task BuiltInsKeepExactUpstreamRouteSeparateFromAdapter(string id, string adapter)
+    {
+        var plan = Assert.Single(await Manager.Preview([new(ActionKind.Add, FakeGateway.Route, "openrouter")], default)).Plan!;
+        var provider = ProviderFiles.BuiltIns()[id].Definition;
+        var offer = plan.Offer! with { Provider = provider, Route = "Lab/Mixed-Case:floor" };
+        var row = Routes.NewRow(offer, id, "test");
+        Assert.Equal(offer.Route, row.Model);
+        Assert.Equal(adapter, row.Adapter);
+        Assert.Equal(id, row.Credential);
+        Assert.Equal(provider.LiteLlm.ApiBase, row.ApiBase);
+    }
+
     [Fact]
     public async Task OmitOnlyLabKeepVariantAndCanonicalIdentity()
     {
@@ -24,7 +41,8 @@ public class ModelPathTests : ManagerTests
         Assert.Equal(intent.Target, plan.Offer.Route);
         Assert.True(Assert.Single(await manager.Commit([plan], default)).Success);
         Assert.Equal(plan.Alias, Gateway.Get(plan.Id).Alias);
-        Assert.Equal("openrouter/" + intent.Target, Gateway.Get(plan.Id).Model);
+        Assert.Equal(intent.Target, Gateway.Get(plan.Id).Model);
+        Assert.Equal("openrouter", Gateway.Get(plan.Id).Adapter);
         Assert.Equal(plan.Offer.Name.Id, State.Load(Config).Deployments[plan.Id].Name!.Id);
     }
 

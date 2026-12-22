@@ -22,8 +22,9 @@
   },
   "litellm": {
     "adapter": "openrouter",
+    "credentialProvider": "Openrouter",
     "apiBase": "https://openrouter.ai/api/v1",
-    "modelTemplate": "openrouter/{modelId}"
+    "modelTemplate": "{modelId}"
   },
   "sync": {
     "enabled": true

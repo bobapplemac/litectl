@@ -77,3 +77,9 @@ The [model list](https://docs.aimlapi.com/api-references/service-endpoints/compl
 ### OpenAI-compatible credential labels
 
 LiteLLM 1.112.2's credential form identifies OpenAI-Compatible Chat Completions as `OpenAI_Compatible`. On the development gateway, PATCH with only `credential_info.custom_llm_provider` updated both Openference and OpenUncensored. The credential list retained the same masked values and display names. The 26 model routes, aliases, titles, blocked flags and token prices were unchanged. Creation and rotation payloads for these providers are covered by fake HTTP tests.
+
+### Separate routing adapters
+
+LiteLLM 1.112.2 Router sent identical model IDs, bearer authentication and chat paths to an isolated mock upstream for both route formats across the sampled AI/ML API, OpenRouter, Openference and OpenUncensored offerings. In a disposable database proxy, PATCH of `litellm_params.model` and `custom_llm_provider` with the existing model ID preserved explicit prices, limits, capabilities, titles and credential references. The inventory response can omit inferred `key`, `litellm_provider`, `supported_openai_params` and unset defaults after changing formats. Compare explicit values separately. Existing routes are never converted by ordinary sync.
+
+The eight-row development migration preserved all 26 OpenCode titles, costs, limits and variants. Two AI/ML API routes without explicit output limits lost an inferred `max_tokens` equal to the input limit. OpenCode retained its original context and output limits. After refresh the inferred temperature flag disappeared on three Openference DeepSeek routes and appeared on one AI/ML API DeepSeek route. Both route formats forwarded explicit temperature to the mock endpoint. Upstream acceptance was not tested.
