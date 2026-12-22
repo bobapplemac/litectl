@@ -6,6 +6,18 @@ internal static partial class Frame
 {
     private static int Cells(string value) => AnsiText.GetVisibleWidth(Plain(value), 4);
 
+    internal static string CatalogCell(string title, int width)
+    {
+        int start = title.LastIndexOf(" (", StringComparison.Ordinal);
+        if (start > 0 && title.EndsWith(')') && Cells(title) > width)
+        {
+            var suffix = title[start..];
+            int room = width - Cells(suffix);
+            if (room > 3) return Cell(title[..start], room) + suffix;
+        }
+        return Cell(title, width);
+    }
+
     internal static string Cell(string value, int width)
     {
         var text = Crop(value, width);

@@ -61,6 +61,38 @@ public class CatalogTests : Temporary
     }
 
     [Fact]
+    public void ProviderAndGlobalCatalogsSeparateDerivativesAndKeepServiceOptionsTogether()
+    {
+        const string id = "deepseek/deepseek-v4.1-flash-1017";
+        var row = Snapshot("aimlapi").Models.First() with { Weights = null, BaseModel = null };
+        var state = State.Empty(Config);
+        Offering Offer(string provider, string route) =>
+            state.Apply(Resolver.Resolve(Definition(provider), row with { Id = route }));
+
+        var original = Offer("aimlapi", id);
+        var uncensored = Offer("aimlapi", "aimlapi/deepseek-v4.1-flash-1017-uncensored");
+        var free = Offer("openference", "DeepSeek-V4.1-Flash-1017-Uncensored-Free");
+        var thinking = Offer("openuncensored", "deepseek-v4.1-flash-1017-uncensored-thinking");
+        var all = new[] { original, uncensored, free, thinking };
+        Assert.Equal(2, all.Where(x => x.Provider.Id == "aimlapi").DistinctBy(x => x.Group).Count());
+        Assert.Equal(3, all.DistinctBy(x => x.Group).Count());
+        Assert.Equal(id + "-uncensored", uncensored.Group);
+        Assert.Equal(uncensored.Group, free.Group);
+        Assert.Equal("DeepSeek V4.1 Flash 1017 (Uncensored)", free.CatalogTitle);
+        Assert.Equal(uncensored.CatalogTitle, free.CatalogTitle);
+        Assert.EndsWith("(Uncensored, Free)", free.Name.Title);
+        Assert.EndsWith("(Uncensored, Thinking)", ConsoleUI.Frame.CatalogCell(thinking.CatalogTitle, 40));
+        Assert.Equal(original.Group, Offer("aimlapi", id + "-tee").Group);
+        var router = Resolver.List(Definition("openrouter"), Snapshot("openrouter"));
+        foreach (var suffix in new[] { ":floor", ":nitro", ":tee" })
+        {
+            var option = router.Single(o => o.Route == id + suffix);
+            Assert.Equal(original.Group, option.Group);
+            Assert.Equal(original.CatalogTitle, option.CatalogTitle);
+        }
+    }
+
+    [Fact]
     public void ContradictionRequiresReview()
     {
         var provider = Definition("openuncensored");

@@ -110,7 +110,9 @@ internal sealed class State
             : name.Id != candidate.Name.Id ? id : offer.Group;
         return offer with
         {
-            Name = name with { Id = id }, Group = group, SourceLab = saved?.KeepLab == true ? null : name.Id.Split('/')[0],
+            Name = name with { Id = id }, Group = group,
+            GroupTitle = name.Title == candidate.Name.Title ? candidate.GroupTitle : null,
+            SourceLab = saved?.KeepLab == true ? null : name.Id.Split('/')[0],
             Suggested = offer.Suggested is { } next ? next with { Id = MapLab(next.Id) } : null
         };
     }

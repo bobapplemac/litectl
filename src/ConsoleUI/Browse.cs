@@ -114,15 +114,15 @@ internal sealed partial class Tui
         });
         var sorted = catalogSort switch
         {
-            1 => groups.OrderBy(g => g.Main.Lab).ThenBy(g => g.Main.Name.Title),
-            2 => groups.OrderByDescending(g => g.Count).ThenBy(g => g.Main.Name.Title),
-            _ => groups.OrderBy(g => g.Main.Name.Title)
+            1 => groups.OrderBy(g => g.Main.Lab).ThenBy(g => g.Main.CatalogTitle),
+            2 => groups.OrderByDescending(g => g.Count).ThenBy(g => g.Main.CatalogTitle),
+            _ => groups.OrderBy(g => g.Main.CatalogTitle)
         };
         string by = catalogSort switch { 1 => "Lab", 2 => "Providers", _ => "Model" };
         string Column(string name) => name == by ? name + (catalogSort == 2 ? " ↓" : " ↑") : name;
         return new(provider ?? "Catalog", sorted.Select(g => new Choice(g.Key,
-            $"{Frame.Cell(g.Main.Name.Title, 40)}  {Frame.Cell(g.Main.Lab, 18)}  {g.Count,5}",
-            () => Compare(g.Key, provider), g.Words)),
+            $"{Frame.CatalogCell(g.Main.CatalogTitle, 40)}  {Frame.Cell(g.Main.Lab, 18)}  {g.Count,5}",
+            () => Compare(g.Key, g.Main.CatalogTitle, provider), g.Words)),
             Filters() == "none" ? [] : ["Filters   " + Filters()],
             "[F2] Sort  [F3] Filter  [F4] Refresh  [Enter] Compare  [Esc] Back",
             () => catalogSort = (catalogSort + 1) % 3, FilterMenu: FilterMenu, Refresh: () => Refresh(provider ?? "*"),
@@ -136,7 +136,7 @@ internal sealed partial class Tui
                 + n.ToString("0.######################", CultureInfo.InvariantCulture)
             : o.Model.ConditionalPricing && !o.Synthetic && !o.Model.Expired && o.Model.Pricing.Count != 0 ? "Varies" : "—";
 
-    private void Compare(string group, string? provider)
+    private void Compare(string group, string title, string? provider)
     {
         var list = Filtered(provider).Where(o => o.Group == group).ToArray();
         int order = 0;
@@ -152,7 +152,7 @@ internal sealed partial class Tui
             string by = new[] { "Provider", "Input", "Output", "Context" }[order];
             static string Columns(string name, string variant, string context, string input, string output) =>
                 $"{Frame.Cell(name, 16)} {Frame.Cell(variant, 21)} {context,9} {input,10} {output,10}";
-            return new(items.FirstOrDefault()?.Name.Title ?? group, sorted.Select(o =>
+            return new(title, sorted.Select(o =>
                 new Choice(o.Key, Columns((online && Matches(o).Any() ? "✓ " : "") + o.Provider.DisplayName,
                     o.Label, Number(o, "max_input_tokens")?.ToString("N0", CultureInfo.InvariantCulture) ?? "—",
                     Price(o), Price(o, "output_cost_per_token")), () => Detail(o), Keywords(o))),

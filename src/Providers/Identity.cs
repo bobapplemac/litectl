@@ -56,6 +56,8 @@ internal sealed record ModelName(string Id, string Title, bool Provisional = fal
 internal sealed record Offering(ProviderDefinition Provider, CatalogModel Model, string Route, ModelName Name,
     string Group, string Evidence, bool ConfirmIdentity, bool Dynamic, bool Synthetic, string[] Variants, ModelName? Suggested = null)
 {
+    public string? GroupTitle { get; init; }
+    public string CatalogTitle => GroupTitle ?? Name.Title;
     public string? SourceLab { get; init; }
     public string Key => Registry.Key(Provider.Id, Route);
     public bool IncludeLab { get; init; } = true;
@@ -104,7 +106,7 @@ internal sealed class Resolver
                 yield return offer with
                 {
                     Route = model.Id + variant.Suffix,
-                    Name = Compose(offer.Name, [variant]),
+                    Name = Compose(offer.Name, [variant]), GroupTitle = offer.CatalogTitle,
                     Synthetic = true, Variants = [variant.Label],
                     Evidence = offer.Evidence + " · selectable route without separate metadata"
                 };
@@ -172,15 +174,17 @@ internal sealed class Resolver
         bool lineageOnly = first != null && hits[first] == "base weights"
             && (variants.Length == 0 || Comparable(Leaf(first)) != normalized);
         bool conflict = hits.Count > 1 || disagreement || lineageOnly;
-        ModelName name;
+        // Only model variants change the catalog row. Service and routing choices stay in Compare.
+        var derivatives = variants.Where(v => v.Category == "model").ToArray();
+        ModelName release;
         string reason;
         string group;
         if (first != null && !conflict)
         {
             var c = canonical[first];
             reason = hits[first];
-            group = c.Id;
-            name = Compose(new(c.Id, c.Title), variants);
+            release = new(c.Id, c.Title);
+            group = Compose(release, derivatives).Id;
         }
         else
         {
@@ -193,14 +197,18 @@ internal sealed class Resolver
             if (variants.Length > 0) title = Leaf(core).Replace('-', ' ');
             if (title.Contains(": ")) title = title[(title.IndexOf(": ", StringComparison.Ordinal) + 2)..];
             if (suggested.Length == 0) suggested = "model-" + Disk.Hash(route)[..8];
-            name = Compose(new(lab + "/" + suggested, title, true), variants);
+            release = new(lab + "/" + suggested, title, true);
             reason = conflict ? "Conflicting evidence · " + string.Join(", ", hits.Keys)
                 : "Inferred from " + (reference ?? model.Developer ?? "provider route");
-            group = provider.Id + "/" + route;
+            group = provider.Id + "/" + core + string.Concat(derivatives.Select(v => v.Suffix));
         }
+        var name = Compose(release, variants);
         // Unconfirmed names are suggestions, never proof of routing equivalence.
         bool confirm = name.Provisional || reason is "normalized name" or "provider title" or "base weights" or "OpenRouter cross-reference";
-        return new(provider, model, route, name, group, reason, confirm, false, false, variants.Select(x => x.Label).ToArray());
+        return new(provider, model, route, name, group, reason, confirm, false, false, variants.Select(x => x.Label).ToArray())
+        {
+            GroupTitle = variants.Length == derivatives.Length ? null : Compose(release, derivatives).Title
+        };
     }
 
     public static ModelName UseCanonical(Offering offer, Canonical canonical)
