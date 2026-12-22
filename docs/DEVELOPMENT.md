@@ -55,7 +55,7 @@ Release assets are `litectl-linux-x64`, `litectl-linux-arm64` and `SHA256SUMS`. 
 
 Debian 13 users can install the prerequisites with `sudo apt install bash curl ca-certificates python3 coreutils util-linux sudo libicu76 libstdc++6 zlib1g`.
 
-The bootstrap depends on Bash, curl, Python 3 for release listing, coreutils, util-linux and sudo for protected placement. Running a script from a moving branch trusts that branch and GitHub transport. Use the following steps to inspect the script before running it.
+The bootstrap depends on Bash, curl, Python 3 for release listing, coreutils, util-linux and, for regular accounts only, sudo for protected placement. Root installs require r3 or later. Running a script from a moving branch trusts that branch and GitHub transport. Use the following steps to inspect the script before running it.
 
 ```sh
 curl -fsSLo install.sh https://raw.githubusercontent.com/bobapplemac/litectl/main/install.sh
@@ -71,6 +71,6 @@ Start as the intended runtime account. A root operator can specify `--user USER`
 
 Run `tests/prepare-installation.sh /path/to/new-directory` from a committed checkout. It exports HEAD, builds local positive and negative test bundles in a temporary copy and needs the .NET runtime packs for both Linux architectures. Never use these bundles for publication.
 
-Use **only a disposable Linux guest** with a fresh filesystem, a non-root `review` account and the installation prerequisites. Mount or copy the output subdirectory for the guest architecture (`x64` or `arm64`) to `/bundle`. Run `bash /bundle/scenario` as root in that guest. This runs [the installation smoke test](../tests/installation-smoke.sh) against the guest's actual `/opt` and `/usr/local/bin`. It checks invalid checksums and manifests, failed first installs and retries, permission boundaries, an upgrade, reinstall, downgrade refusal, post-activation rollback and preserved data. Discard the guest and bundles after testing. See [the compatibility report](COMPATIBILITY.md) for the environments tested.
+Use **only a disposable Linux guest** with a fresh filesystem, a non-root `review` account and the installation prerequisites. Mount or copy the output subdirectory for the guest architecture (`x64` or `arm64`) to `/bundle`. Run `bash /bundle/scenario review` as root with passwordless sudo available to the test account. Run `bash /bundle/scenario root` in a separate fresh guest. This runs [the installation smoke test](../tests/installation-smoke.sh) against the guest's actual `/opt` and `/usr/local/bin`. It checks invalid checksums and manifests, failed first installs and retries, permission boundaries, an upgrade, reinstall, downgrade refusal, post-activation rollback and preserved data. Discard the guest and bundles after testing. See [the compatibility report](COMPATIBILITY.md) for the environments tested.
 
 After publishing a stable release, run the **Check public installer** workflow on main. It downloads the public script and compares it with the checked-out installer before running it on fresh GitHub-hosted x64 and ARM64 runners. It checks the runtime account, installed revision and updater. This manual workflow never publishes a release.

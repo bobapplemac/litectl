@@ -12,7 +12,8 @@ import time
 from pathlib import Path
 
 binary = Path(sys.argv[1]).resolve()
-assert not (binary.parent / "settings.toml").exists(), "Supply a clean test build"
+settings = binary.parent / "settings.toml"
+assert not settings.exists() or settings.stat().st_size == 0, "Supply an unconfigured test build"
 env = dict(os.environ, TERM="xterm-256color", HTTPS_PROXY="http://127.0.0.1:1",
            https_proxy="http://127.0.0.1:1", NO_PROXY="", no_proxy="")
 master, slave = pty.openpty()

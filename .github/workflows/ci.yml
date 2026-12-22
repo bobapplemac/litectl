@@ -27,3 +27,16 @@ jobs:
       - run: for file in install.sh tools/*.sh tests/*.sh; do bash -n "$file"; done
       - run: dotnet publish src/Litectl.csproj -r linux-${{ matrix.arch }} --self-contained true -c Release -o artifacts/native
       - run: python3 tests/terminal_smoke.py artifacts/native/litectl
+      - name: Exercise root and regular installs in disposable guests
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          tests/prepare-installation.sh "$RUNNER_TEMP/fixtures"
+          docker build -t litectl-guest - <<'DOCKER'
+          FROM debian:13-slim
+          RUN apt-get update && apt-get install -y --no-install-recommends python3 libicu76 libstdc++6 zlib1g libssl3t64 util-linux sudo && \
+              useradd -m review && echo 'review ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/review
+          DOCKER
+          for account in review root; do
+            docker run --rm --network none -v "$RUNNER_TEMP/fixtures/${{ matrix.arch }}:/bundle:ro" \
+              litectl-guest bash /bundle/scenario "$account"
+          done

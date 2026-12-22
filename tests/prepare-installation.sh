@@ -44,12 +44,14 @@ PY
 for arch in x64 arm64; do
     dir="$output/$arch"
     mkdir "$dir"
-    cp install.sh "$dir/"
+    cp tests/terminal_smoke.py install.sh "$dir/"
     cp tests/installation-smoke.sh "$dir/scenario"
     for rev in r9 r10 r11 r12 bad; do
         mkdir "$dir/$rev"
         cp "$rev/SHA256SUMS" "$rev/litectl-linux-$arch" "$dir/$rev/"
     done
     touch "$dir/test-guest"
+    # The guest's unprivileged account must be able to read the mounted fixtures.
+    chmod -R a+rX "$dir"
 done
 echo "Disposable guest fixtures in $output"

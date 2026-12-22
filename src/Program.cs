@@ -21,8 +21,6 @@ internal static class Program
         {
             if (Console.IsInputRedirected || Console.IsOutputRedirected)
                 throw new ConfigurationError("The console requires an interactive terminal. Use --help for commands.");
-            if (Environment.UserName == "root" && Environment.ProcessPath == "/opt/litectl/litectl")
-                throw new ConfigurationError("Open the console as the designated runtime user.");
             var settings = Settings.Load(parse.GetValue(config));
             using var client = ModelApi.OpenClient(handler);
             using var logging = Logging.Open(settings, allowFiles: true, terminal: true);
@@ -88,6 +86,10 @@ internal static class Program
         var root = Commands(output, handler, environment);
         try
         {
+            // Activation probes --version before the installer commits the ownership marker.
+            if (Environment.ProcessPath == "/opt/litectl/litectl" && Environment.UserName == "root"
+                && args is not ["--version"] && !File.ReadAllText("/opt/litectl/.litectl").StartsWith("0 ", StringComparison.Ordinal))
+                throw new ConfigurationError("Run litectl as the designated runtime user without sudo.");
             var result = root.Parse(args);
             if (result.Errors.Count > 0)
                 throw new ConfigurationError("Invalid arguments. See litectl --help.");

@@ -4,12 +4,14 @@ A keyboard-first console for LiteLLM. Find one model, compare providers, registe
 
 ## Quick start
 
-On **Linux x64 or ARM64** with glibc, run as the user who will manage LiteLLM. The installer uses sudo for the protected installation step.
+On **Linux x64 or ARM64** with glibc, run as the user who will manage LiteLLM. The same command works from a root login or a regular account. Only regular accounts need sudo for installation and updates.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/bobapplemac/litectl/main/install.sh | bash
 litectl
 ```
+
+The account running Bash owns the private settings and data and runs any scheduled sync. On a root-only server, run the command directly as root. To install for another account from root, replace `| bash` with `| bash -s -- --user USER`. Use that account for the console and updates. Reinstalling preserves the original owner and refuses account changes.
 
 Choose **Browse public catalogs** to explore without a key, or **Connect to LiteLLM** to configure your gateway. Opening the console never starts a sync.
 
@@ -17,7 +19,7 @@ To install the latest stable release later, run `litectl update`. Use `litectl u
 
 The installer verifies release checksums and installs under `/opt/litectl` with a link in `/usr/local/bin`. Piping to Bash trusts the current script on GitHub’s `main` branch. [Inspect the script first](docs/DEVELOPMENT.md#bootstrap-after-publication) or [review the release assets](https://github.com/bobapplemac/litectl/releases/latest).
 
-You’ll need Bash, curl, Python 3, coreutils, util-linux, sudo and [native runtime libraries](docs/DEVELOPMENT.md#standalone-development-builds). The .NET SDK is only needed to [build from source](docs/DEVELOPMENT.md).
+You’ll need Bash, curl, Python 3, coreutils, util-linux and [native runtime libraries](docs/DEVELOPMENT.md#standalone-development-builds). The .NET SDK is only needed to [build from source](docs/DEVELOPMENT.md).
 
 ## What it manages
 

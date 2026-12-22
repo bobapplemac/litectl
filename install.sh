@@ -31,7 +31,12 @@ place_bundle() {
     local root=/opt/litectl link=/usr/local/bin/litectl uid gid old='' owner='' fresh=0
     uid=$(id -u -- "$account") || die "Unknown runtime user"
     gid=$(id -g -- "$account")
-    [[ $uid != 0 ]] || die "Use a non-root runtime account"
+    local -a runner=()
+    if [[ $uid == 0 ]]; then
+        (( ${rev#r} >= 3 )) || die "Root installations require r3 or later"
+    else
+        runner=(runuser -u "$account" --)
+    fi
     [[ ! -L $root && ! -L /opt && ! -L /usr/local/bin ]] || die "Refusing a redirected installation directory"
     [[ ! -e $link && ! -L $link || -L $link && $(readlink "$link") == "$root/litectl" ]] ||
         die "Unrelated /usr/local/bin/litectl"
@@ -87,7 +92,7 @@ place_bundle() {
     verify_bundle "$stage" "$asset" "$rev"
     chmod 0755 "$stage/$asset"
     chmod 0711 "$stage"
-    [[ $(runuser -u "$account" -- "$stage/$asset" --version) == "$rev" ]] || die "Staged revision check failed"
+    [[ $("${runner[@]}" "$stage/$asset" --version) == "$rev" ]] || die "Staged revision check failed"
     if (( ! fresh )); then
         ln "$root/litectl" "$stage/previous"
         mv -Tf "$stage/previous" "$root/litectl.previous"
@@ -97,7 +102,7 @@ place_bundle() {
     chmod 0644 "$stage/marker"
     mv -Tf "$stage/$asset" "$root/litectl"
     swapped=1
-    [[ $(runuser -u "$account" -- "$root/litectl" --version) == "$rev" ]] || die "Installed revision check failed. Rolling back."
+    [[ $("${runner[@]}" "$root/litectl" --version) == "$rev" ]] || die "Installed revision check failed. Rolling back."
     if (( fresh )); then
         for name in data providers cache logs; do install -d -m 0700 "$root/$name"; done
         install -m 0600 -o "$uid" -g "$gid" /dev/null "$root/data/settings.toml"
@@ -142,7 +147,7 @@ CHOOSE
 }
 
 main() {
-    local revision='' account=${SUDO_USER:-$(id -un)} asset bundle='' downgrade=''
+    local revision='' account=$(id -un) uid asset bundle='' downgrade=''
     while (( $# )); do
         case "$1" in
             --revision) revision=$2; shift 2 ;;
@@ -160,8 +165,10 @@ main() {
         *) die "Unsupported Linux architecture" ;;
     esac
     [[ -z $revision || $revision =~ ^r[1-9][0-9]{0,17}$ ]] || die "Expected a revision like r1"
-    [[ $(id -u -- "$account") != 0 ]] || die "Run as the intended non-root user or pass --user USER"
-    for tool in sha256sum flock runuser; do command -v "$tool" >/dev/null || die "Missing $tool"; done
+    uid=$(id -u -- "$account") || die "Unknown runtime user"
+    (( EUID == 0 || uid == EUID )) || die "Only root can select a different runtime user"
+    if [[ $uid != 0 ]]; then command -v runuser >/dev/null || die "Missing runuser"; fi
+    for tool in sha256sum flock; do command -v "$tool" >/dev/null || die "Missing $tool"; done
     if [[ -z $bundle ]]; then
         for tool in python3 curl; do command -v "$tool" >/dev/null || die "Missing $tool"; done
         bundle=$(mktemp -d)
