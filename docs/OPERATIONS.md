@@ -67,6 +67,10 @@ Only the marked job for this executable and config is managed. A hand-written jo
 
 ## OpenCode discovery
 
+### Recommended OpenCode 2 configuration
+
+Already configured? [Refresh the model list after a sync](#refresh-the-model-list-after-a-sync).
+
 If the selector shows `openrouter/lab/model` instead of a title, check the resolved OpenCode provider first. LiteLLM publishes the route as `model_name` and the title as `model_info.display_name`. The [built-in LiteLLM provider in OpenCode 2.6.6](https://github.com/anomalyco/opencode/blob/v2.6.6/packages/core/src/plugin/provider/litellm.ts#L356-L381) assigns the ID as the name. It can override the [external LiteLLM plugin](https://github.com/yuseferi/opencode-litellm#configuration), even when the plugin cache has correct titles.
 
 If you already use the external plugin on this version, insert `"-opencode.provider.litellm"` before it in your existing `plugins` array. Keep your external plugin entry, its version, other plugins, environment variables and provider settings. Use the config loaded by the OpenCode process serving the client. See [OpenCode plugin settings](https://opencode.ai/docs/plugins/). The directive disables the built-in only. Do not disable the built-in without configuring another LiteLLM provider.
@@ -77,7 +81,7 @@ To try this in one terminal when the external plugin is already configured, run 
 OPENCODE_CONFIG_CONTENT='{"plugins":["-opencode.provider.litellm"]}' opencode --standalone
 ```
 
-For a new setup, use an inference-scoped key separate from the litectl management key. No per-model entries are needed. The instance ID supplies the first component. This example shows a tested OpenCode 2 configuration.
+For a new setup, use an inference-scoped key separate from the litectl management key. No per-model entries are needed. The instance ID supplies the first component. Merge this example into your OpenCode configuration, replace the gateway URL and set `LITELLM_API_KEY` in the environment of the OpenCode server.
 
 ```json
 {
@@ -101,3 +105,25 @@ After saving, restart the affected OpenCode process when it is safe to interrupt
 2. Run `opencode models --standalone` to warm discovery. A cold run may return before the background refresh finishes. The command lists IDs, so seeing a route here is expected.
 3. Open the OpenCode model selector. Verify the human title and the preserved `litellm/<provider>/<lab>/<model>` ID. If examining the server API, compare the resolved `name` and `id` under `/api/model`. A correct cache alone does not prove what the client displays.
 4. If a public alias actually changed, update client defaults and any allowlists. Verify context, effort choices, rates and tools before relying on them. See [client test results](COMPATIBILITY.md#opencode-display-names).
+
+### Refresh the model list after a sync
+
+If OpenCode still shows old names after `litectl sync`, start a new conversation or run this command on the affected workstation. It targets the local shared OpenCode service.
+
+```sh
+opencode api POST /api/session -d "{}"
+```
+
+This creates an empty session that can appear in your session list. It sends no prompt. The [external LiteLLM plugin](https://github.com/yuseferi/opencode-litellm) checks for changes in the background when a session is created. Wait a few seconds, then reopen `/models` and check a title such as `Ergo 1.0 · OpenRouter`.
+
+The plugin limits these checks to once every five minutes. If it just checked, wait five minutes and try again. Each OpenCode server refreshes independently. For a standalone session, start a new conversation in that instance.
+
+### Optionally hide OpenCode’s free models
+
+To hide OpenCode’s built-in Free section on a workstation, run this when it is safe to restart the shared service.
+
+```sh
+opencode service set env OPENCODE_DISABLE_FREE_MODELS 1
+```
+
+This [OpenCode setting](https://opencode.ai/docs/models/#free-models) also prevents direct selection of those built-in models. LiteLLM offerings labeled Free remain available. Standalone processes need the same environment variable set separately.

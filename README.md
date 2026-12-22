@@ -47,7 +47,9 @@ Read the [migration and operations guide](docs/OPERATIONS.md). Stop the old reco
 
 Under **Settings → Sync and display names → Provider suffix**, choose **Every model** (default) or **Duplicate titles only**. A full sync updates client labels such as `Ergo 1.0 · OpenRouter` without changing routing IDs.
 
-**Seeing routing IDs instead of display names in OpenCode or Paseo?** Check for competing LiteLLM providers using the [OpenCode discovery guide](docs/OPERATIONS.md#opencode-discovery).
+**OpenCode and Paseo** · [Recommended OpenCode configuration](docs/OPERATIONS.md#recommended-opencode-2-configuration) · [Refresh stale model names after sync](docs/OPERATIONS.md#refresh-the-model-list-after-a-sync)
+
+To trigger a background refresh on a workstation using the external LiteLLM plugin, create an empty OpenCode session with `opencode api POST /api/session -d "{}"`.
 
 ```sh
 litectl doctor
