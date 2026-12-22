@@ -1,6 +1,6 @@
 # litectl — product and engineering specification
 
-**Product specification.** This document defines the first stable release. See [the compatibility report](docs/COMPATIBILITY.md) for verified behavior and limitations.
+**Product specification.** This document defines the first stable release. See [the compatibility report](COMPATIBILITY.md) for verified behavior and limitations.
 
 ## 1. Purpose and scope
 
@@ -8,7 +8,7 @@
 
 One .NET 10 executable serves the interactive console and unattended cron jobs. Use a portable installation, TOML settings, JSON/JSONC provider definitions and local JSON state and caches. No daemon, Docker requirement, internal scheduler, database, web UI, client-specific model files or executable plugins. Provider-independent smart routing and failover are future work. A shared model identity does not authorize routing between offerings.
 
-This is a new MIT-licensed successor to [litellm-model-sync](https://github.com/bobapplemac/litellm-model-sync). Reuse verified contracts, fixtures and useful code selectively. The old worker, per-field ownership, container delivery and CLI surface are out of scope. This specification governs where behavior differs. The implementing agent chooses a maintained MIT-compatible TUI library. The interaction contract below is independent of that choice.
+This is a new MIT-licensed successor to the archived `litellm-model-sync` project. Reuse verified contracts, fixtures and useful code selectively. The old worker, per-field ownership, container delivery and CLI surface are out of scope. This specification governs where behavior differs. The implementing agent chooses a maintained MIT-compatible TUI library. The interaction contract below is independent of that choice.
 
 ## 2. First run and everyday navigation
 
@@ -271,7 +271,7 @@ curl -fsSL https://raw.githubusercontent.com/bobapplemac/litectl/main/install.sh
 
 ### Phase 0 — verify contracts before writes
 
-Start with the [predecessor compatibility evidence](https://github.com/bobapplemac/litellm-model-sync/blob/eb9e477ec3e68e0ff79d10c96dae85947abe853c/docs/COMPATIBILITY.md) for LiteLLM 1.112.2. Record pinned versions, actual permissions, request and response shapes, limitations and unverified items in `docs/COMPATIBILITY.md` during implementation. Earlier results guide the tests. Record litectl results separately.
+Start with the [compatibility evidence](COMPATIBILITY.md) for LiteLLM 1.112.2. Record pinned versions, actual permissions, request and response shapes, limitations and unverified items in `docs/COMPATIBILITY.md` during implementation. Earlier results guide the tests. Record litectl results separately.
 
 - Recheck key-scoped router inventory via GET `/model/info`, targeted reads by `litellm_model_id`, named lookup via `/credentials/by_name/{name}`, POST `/model/new` and PATCH `/model/{id}/update`. Include matching ID in a model_info delta. Test top-level blocked status and same-alias siblings. Assume no effective conditional write until verified.
 - Verify credential listing, creation, update, deletion and dependency visibility, concrete grants for newly created IDs, marker persistence and removal, rename safety, deletion by ID, pricing and display-name round trips. Gate unsupported operations with actionable explanations. Never infer these abilities from successful reads.

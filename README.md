@@ -85,6 +85,6 @@ For AI/ML API, OpenRouter and OpenUncensored, sync uses the highest published ra
 
 ## Reference
 
-[CLI](docs/CLI.md) · [Settings example](examples/settings.toml) · [Provider reference](docs/PROVIDERS.md) · [Compatibility and test evidence](docs/COMPATIBILITY.md) · [Development and releases](docs/DEVELOPMENT.md) · [Specification](SPEC.md)
+[CLI](docs/CLI.md) · [Settings example](examples/settings.toml) · [Provider reference](docs/PROVIDERS.md) · [Compatibility and test evidence](docs/COMPATIBILITY.md) · [Development and releases](docs/DEVELOPMENT.md) · [Specification](docs/SPEC.md)
 
 [MIT](LICENSE) · [Dependency notices](NOTICE.md) · [Runtime notices](docs/runtime-notices.txt)

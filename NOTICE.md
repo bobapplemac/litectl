@@ -1,6 +1,6 @@
 # Third-party notices
 
-Provider normalization, request handling, schema generation and fixtures adapted from [litellm-model-sync](https://github.com/bobapplemac/litellm-model-sync/tree/eb9e477ec3e68e0ff79d10c96dae85947abe853c).
+Provider normalization, request handling, schema generation and fixtures adapted from the archived `litellm-model-sync` project (revision `eb9e477ec3e68e0ff79d10c96dae85947abe853c`).
 
 MIT License
 
