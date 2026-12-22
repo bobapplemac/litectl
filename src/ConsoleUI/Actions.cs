@@ -16,7 +16,7 @@ internal sealed partial class Tui
     {
         foreach (var field in fields)
         {
-            string before = field.Before == null ? "unset" : JsonSerializer.Serialize(field.Before);
+            string before = field.Before == null ? "unset" : Display(JsonSerializer.SerializeToElement(field.Before));
             string prefix = field.Billing ? "Billing · " : "";
             yield return $"{prefix}{Field(field.Field)}   {before} -> {Display(field.After)}";
         }
@@ -64,6 +64,26 @@ internal sealed partial class Tui
         foreach (var note in item.Notes ?? []) yield return note;
     }
 
+    internal static string[] SyncLines(Outcome[] rows)
+    {
+        var lines = new List<string> {
+            $"{rows.Length} checked · {rows.Count(r => r.Changes?.Length > 0)} with field changes · {rows.Count(r => !r.Success)} failed"
+        };
+        foreach (var row in rows.OrderBy(r => r.Success))
+        {
+            if (row.Success && row.Result == "unchanged · Present" && row.Changes?.Length == 0 && row.Absences == 0) continue;
+            lines.Add($"{row.Alias ?? row.Target}   {row.Result}");
+            lines.AddRange(Differences(row.Changes ?? []));
+        }
+        foreach (var group in rows.SelectMany(r => (r.Notes ?? []).Select(note => (note, model: r.Alias ?? r.Target)))
+            .GroupBy(item => item.note))
+        {
+            lines.Add(group.Key);
+            lines.Add("  " + string.Join(", ", group.Select(item => item.model)));
+        }
+        return lines.ToArray();
+    }
+
     private void Finished(Outcome[] results)
     {
         Reload();
@@ -91,6 +111,18 @@ internal sealed partial class Tui
                     [preview.Problem!, existing]));
                 return;
             }
+            if (preview.Collision is { } conflict)
+            {
+                nav.Push(() => new("Alias already in use",
+                    [new("edit", "Change this model ID", () => nav.Ask("New lab/model", conflict.Id, id =>
+                    {
+                        var corrected = id.Trim().ToLowerInvariant();
+                        if (!ModelName.Valid(corrected, conflict.Title)) throw new ConfigurationError("Use lowercase lab/model.");
+                        nav.Back();
+                        Preview(preview.Intent with { Name = conflict with { Id = corrected } });
+                    })), new("cancel", "Cancel", nav.Back)], [preview.Problem!]));
+                return;
+            }
             if (preview.Plan is not { } plan)
             {
                 nav.Message("Cannot apply", preview.Problem!);
@@ -104,34 +136,61 @@ internal sealed partial class Tui
                 nav.PopTo(parent);
                 Preview(plan.Intent with { Name = name });
             }
+            void Edited(string id, string title)
+            {
+                var next = new ModelName(id.Trim().ToLowerInvariant(), title.Trim(), true);
+                if (!ModelName.Valid(next.Id, next.Title)) throw new ConfigurationError("Use lowercase lab/model and a display title.");
+                var lab = next.Id.Split('/')[0];
+                if (lab == offer.Lab || offer.SourceLab == lab || state.LabMappings.ContainsKey(lab)) { Revise(next); return; }
+                var source = offer.SourceLab ?? offer.Lab;
+                nav.Push(() => new("Use this lab across providers?",
+                    [
+                        new("all", $"Use {lab} for all {source} models", () => Map(source, lab, () => Revise(next), skipId: plan.Id)),
+                        new("one", "Only this model", () => Revise(next)),
+                        new("cancel", "Cancel", nav.Back)
+                    ], [$"{source}  →  {lab}", "The model and title edits apply only to this release."]));
+            }
             void Edit() => nav.Ask("Canonical ID including variants", offer.Name.Id, id =>
                 nav.Ask("Title with variants (provider added automatically)", offer.Name.Title, title =>
-                    Revise(new(id.Trim().ToLowerInvariant(), title.Trim(), true))), false, "Use lowercase lab/model. Preserve dates and variant suffixes.");
+                    Edited(id, title)), false, "Use lowercase lab/model. Preserve dates and variant suffixes.");
+            void Choose(Canonical model)
+            {
+                var chosen = Resolver.UseCanonical(offer, model);
+                Revise(chosen with { Id = state.MapLab(chosen.Id) });
+            }
             void Select() => nav.Push(() => new("Choose a canonical model", (names.Data?.Models ?? [])
                 .OrderBy(m => m.Title).Select(m => new Choice(m.Id, $"{m.Title}   {m.Id}", () =>
-                    Revise(Resolver.UseCanonical(offer, m))))), results: true);
+                    Choose(m)))), results: true);
             nav.Push(() =>
             {
-                List<Choice> choices = [new("continue", "Review and confirm this exact offering", () => Approve([plan], parent))];
+                List<Choice> choices = [new("continue", plan.Kind == ActionKind.Add ? "Review and add" : "Review and apply", () => Approve([plan], parent))];
                 if (!offer.Dynamic)
                 {
                     if (offer.Suggested != null) choices.Add(new("new", "Preview latest suggested name", () => Revise(offer.Suggested)));
                     choices.Add(new("choose", "Choose from models.dev", Select));
                     choices.Add(new("edit", "Edit lab, model and title", Edit));
                 }
-                choices.Add(new("cancel", "Skip", nav.Back));
-                return new(plan.Kind + " preview", choices, PlanLines(plan));
+                return new(plan.Kind + " preview", choices,
+                    [$"Alias   {plan.Alias}", $"Display   {plan.Changes.Desired[Metadata.DisplayNameField].GetString()}",
+                     $"Route   {plan.Row.Model}", offer.Evidence,
+                     .. offer.Suggested == null ? Array.Empty<string>() : new[] { $"Suggested   {offer.Suggested.Id} · {offer.Suggested.Title}" }]);
             });
         });
     }
 
-    private void Approve(Plan[] plans, Page parent)
+    private void Approve(Plan[] plans, Page parent, Action? resume = null)
     {
         var manager = Management();
         string label = plans.Length == 1 ? plans[0].Kind.ToString() : $"Rename {plans.Length} deployments";
         nav.Confirm(label + "?", plans.SelectMany(PlanLines).ToArray(), label, () =>
             Run("Rechecking and applying changes", ct => manager.Commit(plans, ct),
-                results => { nav.PopTo(parent); if (plans[0].Kind == ActionKind.Remove && results.All(r => r.Success)) nav.Back(); Finished(results); }, FailedWrite));
+                results =>
+                {
+                    nav.PopTo(parent);
+                    if (plans[0].Kind == ActionKind.Remove && results.All(r => r.Success)) { nav.Back(); nav.Back(); }
+                    Finished(results);
+                    if (resume != null && results.All(r => r.Success)) resume();
+                }, FailedWrite));
     }
 
     private void SelectDeployments(bool rename)
@@ -170,14 +229,20 @@ internal sealed partial class Tui
     private void PreviewSync(IReadOnlySet<string>? selection)
     {
         var manager = Management();
-        var scope = selection ?? deployments.Where(b => b.Included).Select(b => b.Row.Id).ToHashSet();
-        if (scope.Count == 0) { nav.Message("Sync", "No deployments included in this sync."); return; }
-        Run("Reading live catalogs for preview", ct => manager.Sync(true, scope, ct), preview =>
+        if (selection?.Count == 0) { nav.Message("Sync", "No deployments included in this sync."); return; }
+        Run("Reading live catalogs for preview", ct => manager.Sync(true, selection, ct), preview =>
         {
-            var lines = preview.SelectMany(OutcomeLines).ToArray();
+            if (preview.Length == 0) { nav.Message("Sync", "No models included in sync."); return; }
+            var scopeIds = preview.Where(p => p.Success).Select(p => p.Target).ToHashSet();
+            var lines = SyncLines(preview);
             if (preview.All(p => !p.Success)) { nav.Message("Sync unavailable", lines); return; }
-            nav.Confirm("Commit sync? Only unchanged plans will run.", lines, "Run sync",
-                () => Run("Synchronizing selected deployments", ct => manager.Sync(false, scope, ct, preview), Finished, FailedWrite));
+            nav.Confirm($"Sync {scopeIds.Count} models?", lines, "Run sync",
+                () => Run("Synchronizing models", ct => manager.Sync(false, scopeIds, ct, preview), results =>
+                {
+                    Reload();
+                    var all = results.Concat(preview.Where(p => !p.Success)).ToArray();
+                    nav.Message(all.All(r => r.Success) ? "Sync complete" : "Sync incomplete", SyncLines(all));
+                }, FailedWrite));
         });
     }
 

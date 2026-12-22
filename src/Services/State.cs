@@ -9,7 +9,10 @@ internal sealed record Association(string Primary, string[] Alternatives, bool D
     public Association Select(string name) => new(name, All().Where(n => n != name).Distinct().ToArray());
 }
 
-internal sealed record Decision(ModelName Name, ModelName Candidate, string Evidence);
+internal sealed record Decision(ModelName Name, ModelName Candidate, string Evidence, bool KeepLab = false)
+{
+    public bool IsOverride() => KeepLab || Name.Id != Candidate.Id || Name.Title != Candidate.Title;
+}
 internal sealed record Presence(string Scope, int Absences, DateTimeOffset Seen);
 internal sealed record Baseline(int Count, DateTimeOffset Accepted);
 
@@ -39,6 +42,7 @@ internal sealed class State
     public Dictionary<string, Association> Associations { get; init; } = [];
     public Dictionary<string, SyncRecord> Deployments { get; init; } = [];
     public Dictionary<string, Exclusion> Exclusions { get; set; } = null!;
+    public Dictionary<string, string> LabMappings { get; init; } = [];
     public Dictionary<string, Decision> Decisions { get; init; } = [];
     public Dictionary<string, Pending> Pending { get; init; } = [];
     public Dictionary<string, Baseline> Baselines { get; init; } = [];
@@ -59,20 +63,71 @@ internal sealed class State
         candidate.Model.Weights, candidate.Model.BaseModel, candidate.Dynamic, candidate.Variants
     }));
 
+    public static bool ValidLabs(Dictionary<string, string> labs) =>
+        labs.All(pair => ModelName.Valid(pair.Key + "/x", "x") && ModelName.Valid(pair.Value + "/x", "x")
+            && !labs.ContainsKey(pair.Value));
+
+    public string MapLab(string id)
+    {
+        int slash = id.IndexOf('/');
+        return slash > 0 && LabMappings.TryGetValue(id[..slash], out var lab) ? lab + id[slash..] : id;
+    }
+
+    // Store the underlying name so changing a lab preference never creates route overrides.
+    public Decision Remember(Offering candidate, ModelName selected)
+    {
+        bool keepLab = !candidate.Dynamic && selected.Id != MapLab(selected.Id);
+        if (!candidate.Dynamic && selected.Id == MapLab(candidate.Name.Id))
+            selected = selected with { Id = candidate.Name.Id };
+        else if (!candidate.Dynamic && Decisions.TryGetValue(candidate.Key, out var existing)
+            && selected.Id == MapLab(existing.Name.Id))
+            selected = selected with { Id = existing.Name.Id };
+        return new(selected, candidate.Name, Evidence(candidate), keepLab);
+    }
+
     public Offering Apply(Offering candidate)
+    {
+        var offer = Saved(candidate);
+        if (offer.Dynamic) return offer;
+        var name = offer.Name;
+        bool custom = Decisions.TryGetValue(candidate.Key, out var saved) && saved.IsOverride();
+        // Share only unambiguous exact registry identities, never inferred slugs or base weights.
+        if (!custom && !candidate.Name.Provisional && !candidate.ConfirmIdentity && offer.Suggested == null)
+        {
+            var matches = Decisions.Values.Where(d => d.IsOverride() && !d.KeepLab && !d.Candidate.Provisional
+                && d.Candidate.Id == candidate.Name.Id).Select(d => (d.Name.Id, d.Name.Title)).Distinct().Take(2).ToArray();
+            if (matches.Length == 1)
+                name = new(matches[0].Id, matches[0].Title);
+            if (matches.Length > 1)
+                return offer with { ConfirmIdentity = true, Suggested = candidate.Name, Evidence = "Conflicting model overrides" };
+        }
+        var id = saved?.KeepLab == true ? name.Id : MapLab(name.Id);
+        var group = saved?.KeepLab == true ? id : name.Id == candidate.Name.Id && !candidate.Name.Provisional ? MapLab(candidate.Group)
+            : name.Id != candidate.Name.Id ? id : offer.Group;
+        return offer with
+        {
+            Name = name with { Id = id }, Group = group, SourceLab = saved?.KeepLab == true ? null : name.Id.Split('/')[0],
+            Suggested = offer.Suggested is { } next ? next with { Id = MapLab(next.Id) } : null
+        };
+    }
+
+    public bool Equivalent(ModelName previous, ModelName next) => previous.Title == next.Title &&
+        (previous.Id == next.Id || MapLab(previous.Id) == MapLab(next.Id));
+
+    private Offering Saved(Offering candidate)
     {
         if (!Decisions.TryGetValue(candidate.Key, out var decision)) return candidate;
         var name = decision.Name;
-        bool agrees = candidate.Name.Id == name.Id && candidate.Name.Title == name.Title;
-        bool changed = decision.Evidence != Evidence(candidate) ||
+        bool agrees = Equivalent(candidate.Name, name);
+        bool changed = decision.Evidence != Evidence(candidate) || !decision.IsOverride() &&
             (!candidate.Name.Provisional || candidate.Evidence.StartsWith("Conflicting", StringComparison.Ordinal))
             && !agrees && decision.Candidate != candidate.Name;
-        if (agrees && !candidate.Name.Provisional) name = name with { Provisional = false };
+        if (agrees && !candidate.Name.Provisional) name = candidate.Name;
         return candidate with
         {
             Name = name, Group = agrees ? candidate.Group : name.Id,
             ConfirmIdentity = changed, Suggested = changed ? candidate.Name : null,
-            Evidence = changed ? "Review saved identity · " + candidate.Evidence : "Accepted · " + candidate.Evidence
+            Evidence = changed ? "Review saved identity · " + candidate.Evidence : decision.IsOverride() ? "Model override" : candidate.Evidence
         };
     }
 
@@ -98,7 +153,7 @@ internal sealed class State
 
     private void Validate(Settings settings)
     {
-        if (Version != 2 || Scope != settings.Scope || Exclusions == null
+        if (Version != 2 || Scope != settings.Scope || LabMappings == null || !ValidLabs(LabMappings) || Exclusions == null
             || Exclusions.Any(p => !Deployment.ValidIdentity(p.Key) || p.Value == null || p.Value.Fingerprint.Length != 64
                 || p.Value.Provider != null && !ProviderManifest.IsId(p.Value.Provider) || Deployments.ContainsKey(p.Key))
             || Associations.Any(p => !ProviderManifest.IsId(p.Key) || p.Value == null || p.Value.All().Any(n => !NamedCredential.Valid(n)))

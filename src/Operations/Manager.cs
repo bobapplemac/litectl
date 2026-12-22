@@ -31,7 +31,7 @@ internal sealed record Plan(Intent Intent, Deployment Row, SyncRecord? History, 
         && Siblings.Length == current.Siblings.Length && Siblings.All(s => current.Siblings.Any(x => Litectl.Changes.Same(s, x)));
 }
 
-internal sealed record Preview(Intent Intent, Plan? Plan, string? Problem = null, string? ExistingId = null);
+internal sealed record Preview(Intent Intent, Plan? Plan, string? Problem = null, string? ExistingId = null, ModelName? Collision = null);
 
 internal sealed partial class Manager(Settings settings, ModelApi api)
 {
@@ -51,10 +51,17 @@ internal sealed partial class Manager(Settings settings, ModelApi api)
         return manifest;
     }
 
-    public async Task<Preview[]> Preview(IEnumerable<Intent> selection, CancellationToken token)
+    public async Task<Preview[]> Preview(IEnumerable<Intent> selection, CancellationToken token,
+        Dictionary<string, string>? proposedLabs = null)
     {
         settings.CheckCurrent();
         var state = State.Load(settings);
+        if (proposedLabs != null)
+        {
+            if (!State.ValidLabs(proposedLabs)) throw new ConfigurationError("Invalid lab mapping.");
+            state.LabMappings.Clear();
+            foreach (var pair in proposedLabs) state.LabMappings.Add(pair.Key, pair.Value);
+        }
         var requests = selection.ToArray();
         var files = requests.All(i => i.Kind == ActionKind.Remove)
             ? ProviderFiles.Load(settings.Providers) : Definitions(settings);
@@ -147,7 +154,7 @@ internal sealed partial class Manager(Settings settings, ModelApi api)
             if (intent.Name != null) offer = offer with { Name = intent.Name };
             if (!ModelName.Valid(offer.Name.Id, offer.Name.Title))
                 throw new ConfigurationError("Enter a lowercase lab/model and a nonempty display name.");
-            var decision = new Decision(offer.Name, candidate.Name, State.Evidence(candidate));
+            var decision = state.Remember(candidate, offer.Name);
             var row = binding?.Row ?? Routes.NewRow(offer, link.Primary, intent.NewId!);
             if (add)
             {
@@ -163,7 +170,7 @@ internal sealed partial class Manager(Settings settings, ModelApi api)
                 await api.VerifyCredential(link.Primary, token);
             }
             if (rows.Any(x => x.Id != row.Id && x.Alias.Equals(offer.Alias, StringComparison.OrdinalIgnoreCase)))
-                throw new ConfigurationError($"Public alias {offer.Alias} is in use. Choose a different offering or correct the identity.");
+                return new(intent, null, $"Public alias {offer.Alias} is in use. Choose a different offering or correct the identity.", Collision: offer.Name);
             var history = binding?.History is { } current ? current with { Name = offer.Name }
                 : new SyncRecord(provider.Id, route, row.Credential, Routes.Fingerprint(row), offer.Name, default);
             return new(intent, new(intent, row, history, offer.Alias, Changes.None, Routes.Siblings(rows, row), api.CatalogScope(manifest), decision, offer));

@@ -42,17 +42,20 @@ internal sealed partial class Manager
                 state.Deployments[id] = history with { Presence = null };
         }
 
-        var registry = new BrowseCache(settings, api).Names();
-        var names = registry.Data == null || registry.Stale(settings) ? null : new Resolver(registry.Data);
+        var cache = new BrowseCache(settings, api);
+        var registry = cache.Names();
+        var crossCheck = files.Providers.TryGetValue("openrouter", out var router) && router.Definition.Enabled
+            ? cache.Catalog(router).Data : null;
+        var names = registry.Data == null || registry.Stale(settings) ? null : new Resolver(registry.Data, crossCheck);
         if (names == null && included.Any(b => b.History?.Name == null))
         {
             // Don't write the browse cache, including in a dry run. A registry outage never stops metadata sync.
-            try { names = new Resolver(Registry.Parse(await api.Registry(token))); }
+            try { names = new Resolver(Registry.Parse(await api.Registry(token)), crossCheck); }
             catch (Exception e) when (e is ApiError or ConfigurationError) { }
         }
 
         // Saved decisions can still be checked against provider evidence during a registry outage.
-        names ??= new Resolver(Registry.Empty);
+        names ??= new Resolver(Registry.Empty, crossCheck);
         List<SyncTarget> ready = [];
         foreach (var group in included.GroupBy(b => b.Provider!.Id))
         {
@@ -134,7 +137,7 @@ internal sealed partial class Manager
             bool review = known?.Suggested != null;
             if (known is { ConfirmIdentity: false } && ModelName.Valid(known.Name.Id, known.Name.Title))
             {
-                if (title == null || title.Id == known.Name.Id && title.Title == known.Name.Title) title = known.Name;
+                if (title == null || state.Equivalent(title, known.Name)) title = known.Name;
                 else review = true;
             }
             return new(row, original, read, model, title, review);

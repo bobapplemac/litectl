@@ -13,13 +13,16 @@ internal sealed partial class Tui
     private View Models() => new("Find a model",
         [
             new("all", "Search models", () => Search()),
-            new("lab", "Browse by lab", () => nav.Push(() => new("Labs", offers.Where(o => !o.Dynamic)
-                .Select(o => o.Lab).Distinct().Order().Select(lab => new Choice(lab, lab, () => Search(lab: lab))), null), results: true)),
-            new("provider", "Browse by provider", () => nav.Push(() => new("Catalogs",
-                files.Providers.Values.Where(v => v.Definition.Enabled).Select(v => new Choice(v.Definition.Id, v.Definition.DisplayName,
-                    () => Search(provider: v.Definition.Id)))))),
-            new("dynamic", "Routers and rolling aliases", () => Search(dynamic: true)),
-            new("filter", "Filters   " + Filters(), FilterMenu),
+            new("browse", "Browse catalogs", () => nav.Push(() => new("Browse catalogs",
+            [
+                new("lab", "Browse by lab", () => nav.Push(() => new("Labs", offers.Where(o => !o.Dynamic)
+                    .Select(o => o.Lab).Distinct().Order().Select(lab => new Choice(lab, lab, () => Search(lab: lab))), null), results: true)),
+                new("provider", "Browse by provider", () => nav.Push(() => new("Catalogs",
+                    files.Providers.Values.Where(v => v.Definition.Enabled).Select(v => new Choice(v.Definition.Id, v.Definition.DisplayName,
+                        () => Search(provider: v.Definition.Id)))))),
+                new("dynamic", "Routers and rolling aliases", () => Search(dynamic: true)),
+            ]))),
+            new("filter", Filters() == "none" ? "Filters" : "Filters   " + Filters(), FilterMenu),
             new("refresh", "Refresh all catalogs", () => Refresh("*"))
         ],
         [$"{offers.Where(o => !o.Dynamic).DistinctBy(o => o.Group).Count()} model groups across {catalogs.Count} providers",
@@ -171,8 +174,11 @@ internal sealed partial class Tui
             choices.Add(new("hf", "Check Hugging Face reference", () => Run("Checking " + repo,
                 ct => cache.Repository(repo, offline, ct), result => nav.Message("Repository", result.Label(settings),
                 result.Data?.Id ?? "No verified reference", "Base   " + (result.Data?.Base ?? "unknown")))));
-        choices.Add(new("back", "Back to offerings", nav.Back));
-        return new(o.Name.Title, choices, OfferLines(o),
+        choices.Insert(1, new("details", "Technical details", () => nav.Message("Technical details", OfferLines(o).ToArray())));
+        return new(o.Name.Title, choices,
+            [o.Alias, $"{Registered(o)} · {Number(o, "max_input_tokens")?.ToString() ?? "?"} context tokens",
+             $"USD per million   input {Price(o)}   output {Price(o, "output_cost_per_token")}",
+             .. o.ConfirmIdentity ? new[] { "Check name · " + o.Evidence } : []],
             Crumb: o.Provider.DisplayName + (o.Variants.Length == 0 ? "" : " · " + o.Label));
     });
 }

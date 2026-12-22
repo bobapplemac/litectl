@@ -96,7 +96,7 @@ internal sealed partial class Tui
             new("color", "Appearance", () => nav.Push(() => new("Accent color",
                 new[] { "cyan", "blue", "magenta", "green", "yellow", "white" }.Select(color =>
                     new Choice(color, color + (color == settings.Accent ? "   current" : ""), () => Change("appearance.accent", color)))))),
-            new("identity", "Saved model identities", Identities),
+            new("identity", "Naming", Naming),
             new("doctor", "Read-only diagnostics", Diagnostics),
             new("updates", "Updates and revision", UpdateMenu)
         ], [settings.Configured ? settings.Gateway : "No gateway configured", settings.FilePath]);

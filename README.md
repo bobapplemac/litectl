@@ -41,6 +41,12 @@ A self-contained review binary needs no SDK. Put it in its own writable director
 
 Breadcrumbs below the tabs show your path, such as `Deployments > All visible > Ergo 1.0`. On narrow screens, `...` stands for earlier steps. Confirmations start on Cancel. Select the action and press Enter to approve it. Numeric shortcuts cannot confirm. Use a terminal of at least 80×24.
 
+## Everyday use
+
+With a gateway configured, litectl opens on **Deployments**. Press **1** to preview **Sync all configured models**. Review changes, select **Run sync** and press Enter. Opening the app never starts a sync.
+
+Use [**Settings → Naming**](docs/OPERATIONS.md#naming-preferences) to set a preferred lab across providers, edit a model or review uncertain names.
+
 ## Before managing an existing gateway
 
 Read the [migration and operations guide](docs/OPERATIONS.md). Stop the old reconciler and review **Deployments → All visible deployments** before the next scheduled sync. Select any models you want to exclude. Back up settings and `data/` together. Exclusions are local. A fresh profile includes all eligible models. Review prices and limits in the dry run.

@@ -33,7 +33,9 @@ Running `litectl` opens the console. With no configured connection, guide the op
 | Providers | Discover named credentials, connect or update a key, validate access, browse a catalog, refresh, review associated deployments or disconnect. |
 | Settings | Connection, schedule, synchronization policy, caches, identity decisions, appearance, diagnostics, updates and revision information. |
 
-Default to model-centric browsing. Offer search, browsing by provider or lab and a manual catalog refresh from Models. Include known public offerings even before connection and return to the selected offering after connecting. Show one entry per canonical model with distinct provider counts. Group original offerings and related derivatives distinctly. Show routers and rolling aliases separately. Offerings show exact provider, variant, registration status, cost units and service-specific limits. Unknown values are visibly distinct from zero, false and empty lists. Details include the proposed alias, upstream route, credential name, identity evidence, capabilities, reasoning choices, expiry and pricing impact before registration.
+With a configured gateway open Deployments and focus **Sync all configured models**. It previews current inventory with the same eligibility rules as CLI sync. Require confirmation before writing. Summarize unchanged models and group duplicate notices. Keep filters together and show pending actions only when relevant. On a deployment show the alias, availability, sync status and actionable warnings. Put metadata and identifiers in Technical details and less frequent actions in Manage deployment.
+
+Keep the Models tab model-centric. Offer search, browsing by provider or lab and a manual catalog refresh from Models. Include known public offerings even before connection and return to the selected offering after connecting. Show one entry per canonical model with distinct provider counts. Group original offerings and related derivatives distinctly. Show routers and rolling aliases separately. Offerings show exact provider, variant, registration status, cost units and service-specific limits. Unknown values are visibly distinct from zero, false and empty lists. Details include the proposed alias, upstream route, credential name, identity evidence, capabilities, reasoning choices, expiry and pricing impact before registration.
 
 ## 3. Providers and credentials
 
@@ -67,7 +69,7 @@ Preserve upstream case, spaces, revisions and routing suffixes exactly. Support 
 
 A **lab** publishes a **model**. An **offering** is a provider's specific route, potentially with distinct weights, behavior or service terms. A **deployment** is one registered LiteLLM row with a concrete ID. Multiple offerings can share a canonical model. Keep all original IDs and the evidence for each association.
 
-Use [models.dev catalog.json](https://models.dev/catalog.json) as the naming authority. Lowercase the full canonical ID, including its lab, invariantly. Keep the full model component even when it repeats the lab. Use the canonical human-readable title with its original capitalization. Do not maintain a separate lab alias dictionary.
+Use [models.dev catalog.json](https://models.dev/catalog.json) as the naming authority. Lowercase the full canonical ID, including its lab, invariantly. Keep the full model component even when it repeats the lab. Use the canonical human-readable title with its original capitalization. Under **Settings → Naming**, show Lab mappings, Model overrides and Needs review. Hide routine decisions and internal confidence flags. Keep explicit lab mappings in gateway state. Replace only the lab segment, across providers and variants, leaving the model, title and inference route intact. Reject invalid labs, chains and cycles. Offer a global lab rule or a single-model change when editing a lab. Preview eligible existing renames with conflicts and allow saving the mapping alone. Renames always require a separate verified plan. Prefer explicit model corrections over registry suggestions. Reuse corrections only for unambiguous matching full canonical IDs, preserving distinct variants and inferred identities. Surface uncertain deployments, changed evidence and collisions for review.
 
 | Component | Example |
 | --- | --- |
@@ -188,6 +190,7 @@ Use one source for defaults, validation and generated examples. Support these op
 | --- | --- | --- |
 | `litellm.base_url` | `http://localhost:4000` | Suggested gateway URL during setup |
 | `litellm.management_key` | unset | Literal dedicated key or single environment reference such as `${LITELLM_MANAGEMENT_KEY}` |
+| `sync.provider_suffix` | `"always"` | Append provider to every title or use `"duplicates"` for repeated titles only |
 | `sync.auto_disable_missing_models` | `true` | Subject to the evidence gates in section 6 |
 | `sync.missing_model_confirmations` | `2` | Integer, minimum two |
 | `cache.refresh_interval_hours` | `24` | Positive lifetime for browsing, independent of sync |

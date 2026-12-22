@@ -74,6 +74,7 @@ internal sealed partial class Tui
         {
             Reload(start: true);
             if (!settings.Configured) Welcome();
+            else nav.Go(1);
             var input = Terminal.ReadEventAsync(lifetime.Token).AsTask();
             var ready = events.Reader.WaitToReadAsync(lifetime.Token).AsTask();
             string[]? previous = null;

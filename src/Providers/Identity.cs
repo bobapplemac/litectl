@@ -53,6 +53,7 @@ internal sealed record ModelName(string Id, string Title, bool Provisional = fal
 internal sealed record Offering(ProviderDefinition Provider, CatalogModel Model, string Route, ModelName Name,
     string Group, string Evidence, bool ConfirmIdentity, bool Dynamic, bool Synthetic, string[] Variants, ModelName? Suggested = null)
 {
+    public string? SourceLab { get; init; }
     public string Key => Registry.Key(Provider.Id, Route);
     public string Alias => Registry.Key(Provider.Id, Name.Id);
     public string Lab => Name.Id.Split('/')[0];
@@ -190,7 +191,7 @@ internal sealed class Resolver
             if (suggested.Length == 0) suggested = "model-" + Disk.Hash(route)[..8];
             name = Compose(new(lab + "/" + suggested, title, true), variants);
             reason = conflict ? "Conflicting evidence · " + string.Join(", ", hits.Keys)
-                : "Provisional · " + (reference ?? model.Developer ?? "provider route");
+                : "Inferred from " + (reference ?? model.Developer ?? "provider route");
             group = provider.Id + "/" + route;
         }
         // Unconfirmed names are suggestions, never proof of routing equivalence.

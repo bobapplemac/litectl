@@ -8,8 +8,8 @@ Use a test gateway first. The management target tested for this beta was LiteLLM
 2. Open `litectl`. Choose **Connect to LiteLLM** and enter the gateway URL and a dedicated revocable management key. Enter checks inventory access before saving. Use HTTPS or an explicitly trusted private HTTP address. Do not use a master key. Each gateway change requires a new key selection.
 3. Run `litectl doctor`. Check access to `GET /model/info`, targeted reads and named credential lookups. Permission for a concrete ID can differ from permission for a newly created one. Inventory is key-scoped. Provide full visibility of the global deployments you intend to manage. Verify write grants independently on a test target. Doctor never writes or sends inference.
 4. Check **Providers**. A verified name establishes visibility of a named credential. It does not verify the key inside it. Associate a different primary name for new deployments if needed. Existing rows continue using the exact credential already bound to them.
-5. Open **Deployments → All visible deployments**. Every supported global database deployment is included by default, including those added through LiteLLM. Choose **Exclude from sync** on a row to keep its fields under manual control. The **Excluded from sync** filter helps you find it again.
-6. Run `litectl sync --dry-run`. Check the target IDs, titles, limits, capabilities and rates. Ordinary sync keeps existing aliases. For optional renames choose **Review canonical name and alias** on a deployment or **Review names in bulk** with Space and F2. Renaming can break sessions, scripts and key allowlists. Verify downstream discovery using an inference-scoped key before enabling cron.
+5. Open **Deployments → All visible deployments**. Every supported global database deployment is included by default, including those added through LiteLLM. Choose **Exclude from sync** on a row to keep its fields under manual control. The **Filter deployments → Excluded from sync** filter helps you find it again.
+6. Run `litectl sync --dry-run`. Check the target IDs, titles, limits, capabilities and rates. Ordinary sync keeps existing aliases. For optional renames choose **Manage deployment → Review name and alias** on a deployment or **Settings → Naming → Needs review → Review names in bulk** with Space and F2. Renaming can break sessions, scripts and key allowlists. Verify downstream discovery using an inference-scoped key before enabling cron.
 
 ### Upgrading from the first beta
 
@@ -19,13 +19,27 @@ The predecessor's provider tag is a routing hint. Conflicting, team, configurati
 
 ## Models and identities
 
-Search matches canonical names, original IDs and published aliases. Selecting one result compares the providers serving it. Open an offering to see the complete upstream ID and evidence. `?` or `unknown` means the provider did not supply a usable value. The comparison view shows USD per million input and output tokens. Deployment fields use USD per token.
+Open **Models → Search models** to find an offering or **Browse catalogs** to narrow the list by lab or provider. Search matches canonical names, original IDs and published aliases. Selecting one result compares the providers serving it. Open an offering to see the complete upstream ID and evidence. `?` or `unknown` means the provider did not supply a usable value. The comparison view shows USD per million input and output tokens. Deployment fields use USD per token.
 
 A model release, provider route and LiteLLM deployment ID have different jobs. For example, a `:floor` choice keeps its routing suffix on the exact OpenRouter request and on the public alias. A synthetic choice never inherits a base listing's prices, capabilities or absence history. Routers and rolling IDs have a separate list. Providers with different weights can share a lineage while retaining their own routes and labels.
 
-Confirm or correct uncertain matches in the preview. In **Edit lab, model and title**, use Home or Left/Right to edit a lab without retyping the model. Delete removes the next character and Ctrl+U clears the field. For a manual identity, supply a lowercase `lab/model` and the complete display label, including any meaningful variant or revision. **Settings → Saved model identities** shows accepted associations. Registry disagreement requires a separate approved name migration. During a registry outage sync can still apply known metadata to the exact route. A Hugging Face lookup in offering details checks a specific declared repository and any reported base. A base repository alone establishes lineage.
+### Naming preferences
+
+**Settings → Naming** shows exceptions for this gateway. Routine matches stay out of the list.
+
+- **Lab mappings** replace the lab in proposed aliases across providers. For example, map both `zhipuai` and `zai-org` to `z-ai`. New releases and variants inherit those rules. Titles and upstream requests stay intact. Map directly to the preferred lab. Chains and cycles are rejected.
+- **Model overrides** lists corrections for specific releases. Edit a deployed model here or choose **Manage deployment → Review name and alias** on its deployment. A correction can carry across providers for an unambiguous full canonical ID. Inferred matches stay specific to the route. Forgetting a correction leaves the current deployment untouched.
+- **Needs review** checks included deployments against the available catalogs for uncertain matches, disagreements and alias collisions. Choose **Review names in bulk** here to select models with Space and preview with F2.
+
+When editing a lab in **Edit lab, model and title**, choose whether the change applies to that model alone or establishes a lab mapping. Keep variant suffixes and revisions in the model ID. Enter the title without the automatic provider suffix.
+
+Saving a lab mapping is a local preference. If existing renames are available, choose **Save only** to keep current aliases or **Save and review** to inspect a separate rename confirmation. Cancelling that confirmation retains the mapping. Existing aliases only change after approval. Rename previews can also contain metadata and price changes. Verify client references after renaming.
+
+During a registry outage sync can still apply known metadata to the exact route. A Hugging Face lookup in offering details checks a specific declared repository and any reported base. A base repository alone establishes lineage.
 
 ## Authoritative sync
+
+On a configured installation, press **1** on launch to preview **Sync all configured models**. This checks eligible deployments using fresh inventory, including those added outside litectl. Choose **Run sync** to apply verified changes or Esc to cancel. Use **Sync selected models** for a subset. Under **All visible deployments**, open a model for sync controls, **Technical details** for IDs and metadata, or **Manage deployment** for naming, availability and removal.
 
 The **Provider suffix** option in **Settings → Sync and display names** controls LiteLLM display names. In the TOML `[sync]` section, `provider_suffix = "always"` adds the provider to every resolved title, for example `Ergo 1.0 · OpenRouter`. Use `provider_suffix = "duplicates"` to label only repeated titles. Case and surrounding whitespace are ignored. Variant labels count, so `Ergo 1.0 (Free)` is distinct from `Ergo 1.0`.
 
@@ -35,7 +49,7 @@ Known provider fields replace manual edits and restore cleared values. Zero, fal
 
 **Exclude from sync** and **Include in sync** update the local preference for that deployment ID. They leave LiteLLM unchanged and clear absence evidence. Inclusion takes effect at the next sync. **Disconnect** pauses a whole provider without changing its keys. Reconnecting resumes eligible routes and preserves individual exclusions. Credential updates show visible dependencies. Credential deletion remains gated because the pinned API cannot guarantee complete dependency coverage.
 
-**Remove this deployment** permanently deletes one database deployment. Open it from **Deployments → All visible deployments** and check the exact ID, alias, route, named credential and visible siblings before confirming. This also works for unsupported, excluded and disconnected providers. A team route or router may affect other clients or access rules. The gateway must grant deletion and subsequent read access. For configuration-only models edit LiteLLM's source configuration. Sync cannot delete a model.
+**Manage deployment → Remove this deployment** permanently deletes one database deployment. Open it from **Deployments → All visible deployments** and check the exact ID, alias, route, named credential and visible siblings before confirming. This also works for unsupported, excluded and disconnected providers. A team route or router may affect other clients or access rules. The gateway must grant deletion and subsequent read access. For configuration-only models edit LiteLLM's source configuration. Sync cannot delete a model.
 
 Only a committed sync advances an absence streak. Default policy is on with a threshold of two. First establish exact eligible presence on a complete fresh listing. Subsequent absences require unique raw IDs, matching total count, an explicit end marker, no positive HTTP Age, and an acceptable change in catalog size. A drop larger than the greater of one or 10% of the previous accepted count is rejected. An observed ineligible row resets the streak. Inconclusive reads cannot advance it. Among the built-ins only OpenRouter declares a completeness contract. Even there, cached or partial responses stay warning-only. A manually enabled row needs renewed exact presence. A returning model stays blocked until explicitly enabled. No automatic deletion.
 

@@ -89,39 +89,4 @@ internal sealed partial class Tui
         Run("Checking the installation and read access", manager.Doctor, report =>
             nav.Message(report.Summary, report.Results.Select(x => $"{x.Target}   {x.Result}").ToArray()));
     }
-
-    private void Identities()
-    {
-        nav.Push(() => new("Saved identities", state.Decisions.OrderBy(p => p.Key).Select(entry =>
-        {
-            string key = entry.Key;
-            var decision = entry.Value;
-            var offer = offers.FirstOrDefault(o => o.Key == key);
-            string label = offer?.Suggested != null ? "review" : decision.Name.Provisional ? "provisional" : "accepted";
-            return new Choice(key, $"{decision.Name.Title}   {key}   {label}", () =>
-            {
-                var registered = state.Deployments.Where(p => Registry.Key(p.Value.Provider, p.Value.Route) == key).ToArray();
-                List<Choice> choices = registered.Select(pair => new Choice(pair.Key, "Preview name migration · " + pair.Key,
-                    () => Preview(new(ActionKind.Rename, pair.Key)))).ToList();
-                if (offer != null) choices.Add(new("offer", "View current offering", () => Detail(key)));
-                if (registered.Length == 0) choices.Add(new("forget", "Forget saved identity", () =>
-                    nav.Confirm("Forget this identity?", ["This changes local naming suggestions only."], "Forget", () =>
-                        Run("Checking saved identities", async token =>
-                        {
-                            using var file = await Disk.Acquire(settings.Data, token);
-                            settings.CheckCurrent();
-                            var data = State.Load(settings);
-                            if (data.Deployments.Values.Any(m => Registry.Key(m.Provider, m.Route) == key) ||
-                                data.Decisions.GetValueOrDefault(key) != decision) throw new ConfigurationError("Identity changed. Refresh first.");
-                            data.Decisions.Remove(key);
-                            data.Save(settings);
-                            return data;
-                        }, next => { nav.Back(); state = next; Rebuild(); }))));
-                nav.Push(() => new(key, choices,
-                    [$"Saved   {decision.Name.Id} · {decision.Name.Title}",
-                     $"Proposed at acceptance   {decision.Candidate.Id} · {decision.Candidate.Title}",
-                     offer?.Suggested is { } latest ? $"Current suggestion   {latest.Id} · {latest.Title}" : offer?.Evidence ?? "Catalog unavailable"]));
-            }, decision.Name.Id);
-        }), state.Decisions.Count == 0 ? ["Add a model or confirm its canonical name to remember its identity."] : null), results: true);
-    }
 }

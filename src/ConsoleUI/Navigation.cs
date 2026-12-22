@@ -167,10 +167,11 @@ internal sealed class Navigation(params Page[] roots)
     public void Message(string title, params string[] lines) =>
         Push(() => new(title, [new("back", "Back", Back)], lines));
 
-    public void Confirm(string title, string[] details, string action, Action accept)
+    public void Confirm(string title, string[] details, string action, Action accept, Choice? alternative = null)
     {
         pages[Tab].Push(new(() => new(title,
-            [new("cancel", "Cancel", Back), new("accept", action, () => { Back(); accept(); })], details), confirm: true));
+            [new("cancel", "Cancel", Back), new("accept", action, () => { Back(); accept(); }),
+             .. alternative == null ? Array.Empty<Choice>() : [alternative with { Open = () => { Back(); alternative.Open(); } }]], details), confirm: true));
     }
 
     public void Ask(string title, string initial, Action<string> next, bool secret = false, params string[] lines)
