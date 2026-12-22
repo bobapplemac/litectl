@@ -30,6 +30,9 @@ public abstract class ManagerTests : Temporary, IAsyncLifetime
         return Task.CompletedTask;
     }
 
+    private protected Binding Bind(string id) =>
+        new Routes(ProviderFiles.Load(Config.Providers), State.Load(Config)).Bind(Gateway.Get(id));
+
     private protected async Task<Plan> Preview(Intent request)
     {
         var p = Assert.Single(await Manager.Preview([request], default));
@@ -68,10 +71,10 @@ public class LifecycleTests : ManagerTests
     }
 
     [Fact]
-    public async Task AdoptionStandardizesAndReleaseLeavesEverythingUntouched()
+    public async Task RenameStandardizesAndExcludeLeavesGatewayUntouched()
     {
         Gateway.Add("a");
-        await Act(new(ActionKind.Adopt, "a"));
+        await Act(new(ActionKind.Rename, "a"));
         var row = Gateway.Get("a");
         Assert.Equal("openrouter/" + FakeGateway.Route, row.Alias);
         Assert.Equal("DeepSeek V4.1 Flash 1017", Deployment.Text(row.Info, "display_name"));
@@ -80,7 +83,8 @@ public class LifecycleTests : ManagerTests
         Assert.Equal("openrouter", row.Credential);
         Gateway.DenyCatalog = true;
         Gateway.Calls.Clear();
-        await Act(new(ActionKind.Release, "a"));
+        await Manager.SetSync(Bind("a"), false, default);
+        Assert.Equal(SyncStatus.Excluded, Bind("a").Status);
         Assert.True(Changes.Same(row, Gateway.Get("a")));
         Assert.Empty(Gateway.Writes);
         Assert.Empty(State.Load(Config).Deployments);
@@ -91,13 +95,13 @@ public class LifecycleTests : ManagerTests
     public async Task StalePreviewCannotOverwriteAnotherEdit()
     {
         Gateway.Add("a");
-        var preview = await Preview(new(ActionKind.Adopt, "a"));
+        var preview = await Preview(new(ActionKind.Rename, "a"));
         Gateway.Info("a")["max_input_tokens"] = 42;
         var result = await Manager.Commit([preview], default);
         Assert.False(Assert.Single(result).Success);
         Assert.Empty(State.Load(Config).Deployments);
         Assert.Empty(Gateway.Writes);
-        var fresh = await Preview(new(ActionKind.Adopt, "a"));
+        var fresh = await Preview(new(ActionKind.Rename, "a"));
         Gateway.Models[0]!["context_length"] = 4096;
         Assert.False(Assert.Single(await Manager.Commit([fresh], default)).Success);
         Assert.Empty(Gateway.Writes);
@@ -107,7 +111,7 @@ public class LifecycleTests : ManagerTests
     public async Task RecheckSpecificTargetImmediatelyBeforeMutation()
     {
         Gateway.Add("a");
-        var plan = await Preview(new(ActionKind.Adopt, "a"));
+        var plan = await Preview(new(ActionKind.Rename, "a"));
         Gateway.Before = request =>
         {
             if (request.RequestUri!.Query.Contains("litellm_model_id")) Gateway.Params("a")["model"] = "different";
@@ -137,10 +141,10 @@ public class LifecycleTests : ManagerTests
     }
 
     [Fact]
-    public async Task AdoptionDoesNotGrantOwnershipAfterPartialWrite()
+    public async Task PartialRenameStaysPendingAndClearingExcludesTheSurvivor()
     {
         Gateway.Add("a");
-        var preview = await Preview(new(ActionKind.Adopt, "a"));
+        var preview = await Preview(new(ActionKind.Rename, "a"));
         Gateway.IgnorePatch = true;
         Assert.False(Assert.Single(await Manager.Commit([preview], default)).Success);
         var state = State.Load(Config);
@@ -148,6 +152,7 @@ public class LifecycleTests : ManagerTests
         Assert.Single(state.Pending);
         await Assert.ThrowsAsync<ConfigurationError>(() => Manager.Recover("a", state.Pending["a"], false, default));
         await Manager.Recover("a", state.Pending["a"], true, default);
+        Assert.Equal(SyncStatus.Excluded, Bind("a").Status);
         Assert.Empty(State.Load(Config).Pending);
         Assert.Empty(State.Load(Config).Deployments);
     }
@@ -158,7 +163,7 @@ public class LifecycleTests : ManagerTests
         Gateway.Add("a", "A");
         Gateway.Add("b", "B");
         Gateway.Add("c", "C", FakeGateway.Unrelated);
-        var result = await Manager.Preview(new[] { "a", "b", "c" }.Select(x => new Intent(ActionKind.Adopt, x)), default);
+        var result = await Manager.Preview(new[] { "a", "b", "c" }.Select(x => new Intent(ActionKind.Rename, x)), default);
         Assert.All(result.Take(2), r => Assert.Contains("collision", r.Problem));
         Assert.NotNull(result[2].Plan);
         Assert.Empty(Gateway.Writes);
@@ -171,7 +176,7 @@ public class LifecycleTests : ManagerTests
     public async Task BlockUnblockAndRemoveOneWithSibling()
     {
         Gateway.Add("a");
-        await Act(new(ActionKind.Adopt, "a"));
+        await Act(new(ActionKind.Rename, "a"));
         var sibling = Gateway.Add("b", Gateway.Get("a").Alias);
         await Act(new(ActionKind.Disable, "a"));
         Assert.True(Gateway.Get("a").Blocked);

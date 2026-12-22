@@ -9,7 +9,7 @@ public class SyncTests : ManagerTests
     private async Task Start()
     {
         Gateway.Add("a");
-        await Act(new(ActionKind.Adopt, "a"));
+        await Act(new(ActionKind.Rename, "a"));
         Gateway.Calls.Clear();
     }
 
@@ -45,6 +45,7 @@ public class SyncTests : ManagerTests
     {
         await Start();
         var sibling = Gateway.Add("sibling", Gateway.Get("a").Alias);
+        await Manager.SetSync(Bind(sibling.Id), false, default);
         Assert.Equal(0, (await Sync()).Absences);
         Gateway.Models.RemoveAt(0);
         Assert.Equal(1, (await Sync()).Absences);
@@ -130,7 +131,7 @@ public class SyncTests : ManagerTests
     {
         await Start();
         Gateway.Add("b", "Other", FakeGateway.Unrelated);
-        await Act(new(ActionKind.Adopt, "b"));
+        await Act(new(ActionKind.Rename, "b"));
         Gateway.Info("b")["display_name"] = "Edited";
         Gateway.Params("a")["litellm_credential_name"] = "swapped";
         Gateway.Calls.Clear();
@@ -146,10 +147,10 @@ public class SyncTests : ManagerTests
     {
         Gateway.Add("a");
         var accepted = new ModelName(FakeGateway.Route, "DeepSeek V4.1 Flash 1017", true);
-        await Act(new(ActionKind.Adopt, "a", Name: accepted));
+        await Act(new(ActionKind.Rename, "a", Name: accepted));
         Gateway.Calls.Clear();
         await Sync();
-        Assert.False(State.Load(Config).Deployments["a"].Name.Provisional);
+        Assert.False(State.Load(Config).Deployments["a"].Name!.Provisional);
         Gateway.Instead = request => request.RequestUri!.Host == "models.dev"
             ? FakeGateway.Json(JsonNode.Parse(FakeGateway.Fixture("registry").Replace(accepted.Title, "Changed by registry"))!) : null;
         await new BrowseCache(Config, Api).RefreshNames(default);
@@ -158,7 +159,7 @@ public class SyncTests : ManagerTests
         Assert.Empty(Gateway.Writes);
         var review = await Preview(new(ActionKind.Rename, "a"));
         Assert.Equal("Changed by registry", review.Offer?.Suggested?.Title);
-        Assert.Equal(accepted.Title, review.Owner.Name.Title);
+        Assert.Equal(accepted.Title, review.History!.Name!.Title);
         await Act(new(ActionKind.Rename, "a", Name: review.Offer!.Suggested));
         Assert.Equal("Changed by registry", Gateway.Info("a")["display_name"]!.GetValue<string>());
     }
@@ -176,10 +177,12 @@ public class SyncTests : ManagerTests
         var suspended = State.Load(Config).Deployments["a"];
         Assert.NotNull(suspended.Review);
         Assert.Null(suspended.Presence);
-        await Manager.Relinquish("a", suspended, row, default);
+        await Manager.ResetHistory("a", suspended, row, default);
+        Assert.Equal(SyncStatus.Excluded, Bind("a").Status);
+        await Manager.SetSync(Bind("a"), true, default);
         Assert.Empty(State.Load(Config).Deployments);
         Assert.Empty(Gateway.Writes);
-        await Act(new(ActionKind.Adopt, "a"));
+        await Act(new(ActionKind.Rename, "a"));
     }
 
     [Fact]

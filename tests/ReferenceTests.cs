@@ -125,7 +125,7 @@ public class ReferenceTests
             1. Select a `path`, a `constant` or an ordered `coalesce` of paths. Paths start at `$`, with dot properties and zero-based `[0]` array indices. Coalescing skips only missing or null values. An explicit `default` supplies a final non-boolean value on missing input, with no scaling. Only use it for documented provider defaults.
             2. Optional predicates are `exists` (present, including zero), `equals` (a JSON scalar) or `contains` (exact string array membership). A missing input stays unknown. Nonmembership becomes false only with `exhaustive`. Alternatively apply `enumMap`, with unknown keys left unknown.
             3. Numeric rules may multiply then divide before final conversion. The target fixes the type. Invalid fields produce warnings without clearing existing values. Publish USD per token. Only map unconditional rates. See Openference for a complete daily UTC off-peak schedule. No partial schedules or guessed prices.
-            4. Canonical naming owns `display_name`. Credential bindings, route, alias and ownership never come from the mapping language.
+            4. Canonical naming owns `display_name`. Credential bindings, route, alias and sync exclusions never come from the mapping language.
 
             | Field | Required result | LiteLLM destination |
             | --- | --- | --- |

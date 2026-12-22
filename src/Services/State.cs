@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Litectl;
 
@@ -12,24 +13,32 @@ internal sealed record Decision(ModelName Name, ModelName Candidate, string Evid
 internal sealed record Presence(string Scope, int Absences, DateTimeOffset Seen);
 internal sealed record Baseline(int Count, DateTimeOffset Accepted);
 
-internal sealed record Managed(string Provider, string Route, string? Credential, string Fingerprint,
-    ModelName Name, DateTimeOffset Since, Presence? Presence = null, DateTimeOffset? LastVerified = null,
+internal sealed record Exclusion(string Fingerprint, string? Provider);
+
+internal sealed record SyncRecord(string Provider, string Route, string? Credential, string Fingerprint,
+    ModelName? Name, DateTimeOffset Since, Presence? Presence = null, DateTimeOffset? LastVerified = null,
     string? Status = null, bool AutoBlocked = false, string? Review = null);
 
-[System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<ActionKind>))]
-internal enum ActionKind { Add, Adopt, Rename, Release, Enable, Disable, Remove, Sync, AutoDisable, CreateKey, UpdateKey }
+[JsonConverter(typeof(JsonStringEnumConverter<ActionKind>))]
+internal enum ActionKind
+{
+    Add, Rename, Enable, Disable, Remove, Sync, AutoDisable, CreateKey, UpdateKey,
+    [JsonStringEnumMemberName("Adopt")] LegacyAdopt // Only for recovery of interrupted beta 1 writes.
+}
 
 // Contains only the approved nonsecret subset. Never serialize an inventory row or HTTP response.
 internal sealed record Pending(ActionKind Action, string Target, string Provider, string? Credential,
-    DateTimeOffset Started, Managed? Owner = null, string? Alias = null, bool? Blocked = null,
-    Dictionary<string, JsonElement>? Fields = null, Dictionary<string, string>? Siblings = null, Decision? Decision = null);
+    DateTimeOffset Started, [property: JsonPropertyName("owner")] SyncRecord? History = null, string? Alias = null, bool? Blocked = null,
+    Dictionary<string, JsonElement>? Fields = null, Dictionary<string, string>? Siblings = null, Decision? Decision = null,
+    string? Fingerprint = null);
 
 internal sealed class State
 {
-    public required int Version { get; init; }
+    public required int Version { get; set; }
     public required string Scope { get; init; }
     public Dictionary<string, Association> Associations { get; init; } = [];
-    public Dictionary<string, Managed> Deployments { get; init; } = [];
+    public Dictionary<string, SyncRecord> Deployments { get; init; } = [];
+    public Dictionary<string, Exclusion> Exclusions { get; set; } = null!;
     public Dictionary<string, Decision> Decisions { get; init; } = [];
     public Dictionary<string, Pending> Pending { get; init; } = [];
     public Dictionary<string, Baseline> Baselines { get; init; } = [];
@@ -67,24 +76,42 @@ internal sealed class State
         };
     }
 
-    public static State Empty(Settings settings) => new() { Version = 1, Scope = settings.Scope };
+    public static State Empty(Settings settings) => new() { Version = 2, Scope = settings.Scope, Exclusions = [] };
+
+    public void Exclude(Deployment row, string? provider)
+    {
+        Deployments.Remove(row.Id);
+        Exclusions[row.Id] = new(Routes.Fingerprint(row), provider);
+    }
+
+    public void Forget(string id)
+    {
+        Deployments.Remove(id);
+        Exclusions.Remove(id);
+    }
 
     private static bool Valid(ModelName name) => name != null && ModelName.Valid(name.Id, name.Title);
-    private static bool Valid(Managed row) => row != null && ProviderManifest.IsId(row.Provider)
-        && Deployment.ValidIdentity(row.Route) && row.Fingerprint.Length == 64 && Valid(row.Name)
+    private static bool Valid(SyncRecord row) => row != null && ProviderManifest.IsId(row.Provider)
+        && Deployment.ValidIdentity(row.Route) && row.Fingerprint.Length == 64 && (row.Name == null || Valid(row.Name))
         && (row.Credential == null || NamedCredential.Valid(row.Credential))
         && (row.Presence == null || row.Presence.Absences >= 0 && row.Presence.Scope.Length == 64);
 
     private void Validate(Settings settings)
     {
-        if (Version != 1 || Scope != settings.Scope
+        if (Version != 2 || Scope != settings.Scope || Exclusions == null
+            || Exclusions.Any(p => !Deployment.ValidIdentity(p.Key) || p.Value == null || p.Value.Fingerprint.Length != 64
+                || p.Value.Provider != null && !ProviderManifest.IsId(p.Value.Provider) || Deployments.ContainsKey(p.Key))
             || Associations.Any(p => !ProviderManifest.IsId(p.Key) || p.Value == null || p.Value.All().Any(n => !NamedCredential.Valid(n)))
             || Deployments.Any(p => !Deployment.ValidIdentity(p.Key) || !Valid(p.Value))
             || Decisions.Any(p => p.Value == null || !Valid(p.Value.Name) || !Valid(p.Value.Candidate))
             || Baselines.Any(p => p.Value == null || p.Value.Count < 1)
             || Pending.Any(p => p.Value == null || !Enum.IsDefined(p.Value.Action)
-                || !ProviderManifest.IsId(p.Value.Provider) || !Deployment.ValidIdentity(p.Value.Target)
-                || p.Value.Owner != null && !Valid(p.Value.Owner)
+                || !Deployment.ValidIdentity(p.Value.Target)
+                || !ProviderManifest.IsId(p.Value.Provider) && !(p.Value.Action == ActionKind.Remove && p.Value.Provider == "")
+                || p.Value.Fingerprint != null && p.Value.Fingerprint.Length != 64
+                || p.Value.Action is not (ActionKind.Remove or ActionKind.CreateKey or ActionKind.UpdateKey)
+                    && (p.Value.Fields == null || p.Value.History == null && p.Value.Fingerprint == null)
+                || p.Value.History != null && !Valid(p.Value.History)
                 || p.Value.Fields?.Keys.Any(f => !Metadata.Fields.ContainsKey(f)) == true))
             throw new JsonException();
     }
@@ -94,13 +121,21 @@ internal sealed class State
         try
         {
             var state = JsonSerializer.Deserialize<State>(File.ReadAllText(settings.StateFile), Disk.Json) ?? throw new JsonException();
+            // The first beta recorded accepted names and availability, but had no opt-out list.
+            // Upgrade in memory. A read or dry run never rewrites the operator's file.
+            if (state.Version == 1)
+            {
+                if (state.Deployments.Values.Any(h => h.Name == null)) throw new JsonException();
+                state.Exclusions ??= [];
+                state.Version = 2;
+            }
             state.Validate(settings);
             return state;
         }
         catch (Exception e) when (e is DirectoryNotFoundException or FileNotFoundException) { return Empty(settings); }
         catch (Exception e) when (e is JsonException or NullReferenceException or ArgumentException)
         {
-            throw new ConfigurationError("Invalid or incompatible state. Restore a backup or move it aside and adopt again.");
+            throw new ConfigurationError("Invalid or incompatible state. Restore the settings and state backup before syncing.");
         }
     }
 

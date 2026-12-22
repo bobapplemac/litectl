@@ -28,10 +28,18 @@ internal sealed partial class Tui
         yield return $"Alias   {plan.Row.Alias}" + (plan.Row.Alias == plan.Alias ? "" : " -> " + plan.Alias);
         yield return $"Route   {plan.Row.Model}";
         yield return $"Credential   {plan.Row.Credential ?? "no named credential"} · retained";
-        if (plan.Kind is ActionKind.Adopt or ActionKind.Rename)
+        if (plan.Kind == ActionKind.Rename)
             yield return "Renaming may break client references. Future sync restores known values over manual edits.";
-        if (plan.Kind == ActionKind.Release) yield return "Keep this deployment exactly as it is. Stop synchronization and clear missing history.";
-        if (plan.Kind == ActionKind.Remove) yield return "Permanently delete only this deployment from LiteLLM.";
+        if (plan.Kind == ActionKind.Remove)
+        {
+            yield return "Permanently delete only this deployment from LiteLLM.";
+            if (Deployment.Text(plan.Row.Info, "team_id") is { } team)
+                yield return $"Team   {team} · removing the last route can affect team and project access.";
+            if (Deployment.Text(plan.Row.Info, "team_public_model_name") is { } teamAlias)
+                yield return $"Team alias   {teamAlias}";
+            if (Deployment.Boolean(plan.Row.Info, "member_auto_router") == true)
+                yield return "Removing this router can affect its dependent clients.";
+        }
         if (plan.Kind == ActionKind.Enable) yield return "Reset missing history. Require renewed exact presence.";
         if (plan.Kind == ActionKind.Disable) yield return "Stop serving this deployment. It will stay blocked until manually enabled.";
         foreach (var sibling in plan.Siblings) yield return $"Sibling retained   {sibling.Id} · {sibling.Model}";
@@ -120,31 +128,30 @@ internal sealed partial class Tui
     private void Approve(Plan[] plans, Page parent)
     {
         var manager = Management();
-        string label = plans.Length == 1 ? plans[0].Kind.ToString() : $"Adopt {plans.Length} deployments";
+        string label = plans.Length == 1 ? plans[0].Kind.ToString() : $"Rename {plans.Length} deployments";
         nav.Confirm(label + "?", plans.SelectMany(PlanLines).ToArray(), label, () =>
             Run("Rechecking and applying changes", ct => manager.Commit(plans, ct),
-                results => { nav.PopTo(parent); Finished(results); }, FailedWrite));
+                results => { nav.PopTo(parent); if (plans[0].Kind == ActionKind.Remove && results.All(r => r.Success)) nav.Back(); Finished(results); }, FailedWrite));
     }
 
-    private void SelectDeployments(bool adoption)
+    private void SelectDeployments(bool rename)
     {
         HashSet<string> selected = [];
         var parent = nav.Page;
-        var ownership = adoption ? Ownership.Unmanaged : Ownership.Managed;
-        string action = adoption ? "Adopt" : "Sync";
+        string action = rename ? "Review names" : "Sync";
         void Toggle(string id) { if (!selected.Remove(id)) selected.Add(id); }
         void Review()
         {
             if (selected.Count == 0) { nav.Notice = "Select one or more deployments"; return; }
-            if (!adoption) { PreviewSync(selected); return; }
+            if (!rename) { PreviewSync(selected); return; }
             var manager = Management();
-            var intents = selected.Select(id => new Intent(ActionKind.Adopt, id)).ToArray();
+            var intents = selected.Select(id => new Intent(ActionKind.Rename, id)).ToArray();
             Run("Checking selected routes", ct => manager.Preview(intents, ct), previews =>
             {
                 var plans = previews.Select(r => r.Plan).OfType<Plan>().ToArray();
                 var details = previews.SelectMany(p => p.Plan != null ? PlanLines(p.Plan)
                     : new[] { $"Skipped   {p.Intent.Target} · {p.Problem}" }).ToArray();
-                nav.Push(() => new("Adoption review",
+                nav.Push(() => new("Review name changes",
                     plans.Length == 0 ? [new("back", "Edit selection", nav.Back)] :
                     [new("back", "Edit selection", nav.Back),
                      new("confirm", $"Review {plans.Length} eligible rows for approval", () => Approve(plans, parent))],
@@ -152,7 +159,7 @@ internal sealed partial class Tui
             });
         }
         nav.Push(() => new($"{action}   {selected.Count} selected",
-            deployments.Where(b => b.Ownership == ownership).Select(b =>
+            deployments.Where(b => b.Included).Select(b =>
             {
                 string id = b.Row.Id;
                 return new Choice(id, $"{(selected.Contains(id) ? "[x]" : "[ ]")} {b.Row.Alias} · {b.Row.Model}",
@@ -163,8 +170,8 @@ internal sealed partial class Tui
     private void PreviewSync(IReadOnlySet<string>? selection)
     {
         var manager = Management();
-        var scope = selection ?? state.Deployments.Keys.ToHashSet();
-        if (scope.Count == 0) { nav.Message("Sync", "No managed deployments selected."); return; }
+        var scope = selection ?? deployments.Where(b => b.Included).Select(b => b.Row.Id).ToHashSet();
+        if (scope.Count == 0) { nav.Message("Sync", "No deployments included in this sync."); return; }
         Run("Reading live catalogs for preview", ct => manager.Sync(true, scope, ct), preview =>
         {
             var lines = preview.SelectMany(OutcomeLines).ToArray();
@@ -175,19 +182,20 @@ internal sealed partial class Tui
     }
 
     private void PendingActions() => nav.Push(() => new("Interrupted operations",
-        state.Deployments.Where(p => p.Value.Review != null).Select(pair => new Choice("review/" + pair.Key,
+        Suspended().Select(pair => new Choice("review/" + pair.Key,
             $"Suspended   {pair.Value.Provider}   {pair.Key}", () =>
             {
-                var owner = pair.Value;
-                var current = deployments.SingleOrDefault(b => b.Row.Id == pair.Key)?.Row;
+                var history = pair.Value;
+                var binding = deployments.SingleOrDefault(b => b.Row.Id == pair.Key);
+                var current = binding?.Row;
                 var manager = Management();
-                nav.Confirm("Release suspended ownership?",
-                    [owner.Review!, $"Deployment   {pair.Key}", $"Previously   {owner.Provider} · {owner.Route}",
+                nav.Confirm("Clear suspended sync history?",
+                    [history.Review ?? binding!.Reason, $"Deployment   {pair.Key}", $"Previously   {history.Provider} · {history.Route}",
                      current == null ? "Not visible in current inventory." : $"Now   {current.Alias} · {current.Model}",
-                     "Keep the gateway untouched. You must adopt again to resume."],
-                    "Clear local management", () => Run("Verifying current state",
-                        ct => manager.Relinquish(pair.Key, owner, current, ct),
-                        message => { Reload(); nav.Message("Released", message); }, FailedWrite));
+                     "Keep LiteLLM unchanged. A visible route stays excluded until you include it."],
+                    "Clear history", () => Run("Verifying current state",
+                        ct => manager.ResetHistory(pair.Key, history, current, ct),
+                        message => { Reload(); nav.Message("History cleared", message); }, FailedWrite));
             })).Concat(state.Pending.Select(pair => new Choice(pair.Key, $"{pair.Value.Action}   {pair.Value.Provider}   {pair.Value.Target}", () =>
         {
             var p = pair.Value;
@@ -204,9 +212,9 @@ internal sealed partial class Tui
             nav.Push(() => new("Review pending " + p.Action,
                 [
                     new("check", "Verify result and complete if it matches", () => nav.Confirm("Verify approved result?",
-                        ["No repeated writes. Exact matching deployments can resume management."], "Verify", () => Recover(false))),
-                    new("clear", "Clear locally after manual review", () => nav.Confirm("Relinquish management?",
-                        ["Verify the outcome in LiteLLM first. A surviving deployment will need fresh adoption."], "Clear and release", () => Recover(true)))
+                        ["No repeated writes. Exact matching deployments can resume sync."], "Verify", () => Recover(false))),
+                    new("clear", "Clear locally after manual review", () => nav.Confirm("Clear this pending action?",
+                        ["Verify the outcome in LiteLLM first. Any surviving deployment will be excluded from sync."], "Clear locally", () => Recover(true)))
                 ], [p.Target, p.Alias ?? p.Provider, $"Started {p.Started:u}"]));
         }))), PendingCount == 0 ? ["No pending actions."] : null));
 }

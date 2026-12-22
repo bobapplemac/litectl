@@ -245,7 +245,8 @@ internal sealed record Deployment(string Id, string Alias, string Model, JsonEle
     public string? Adapter => Text(Parameters, "custom_llm_provider");
     public string? ApiBase => Text(Parameters, "api_base");
     public string? Provider => Text(Info, AssociationKey);
-    public bool CanWrite => Value(Info, "db_model").ValueKind == JsonValueKind.True
+    public bool CanRemove => Boolean(Info, "db_model") == true;
+    public bool CanWrite => CanRemove
         && !Metadata.Present(Value(Info, "team_id")) && !Metadata.Present(Value(Info, "team_public_model_name"))
         && Value(Info, "member_auto_router").ValueKind != JsonValueKind.True;
 

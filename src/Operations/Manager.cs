@@ -1,15 +1,21 @@
 namespace Litectl;
 
 internal sealed record Outcome(string Target, string Provider, bool Success, string Result,
-    FieldChange[]? Changes = null, string[]? Notes = null, int? Absences = null, string? Alias = null);
+    FieldChange[]? Changes = null, string[]? Notes = null, int? Absences = null, string? Alias = null)
+{
+    // Bind a TUI preview to the exact live route and provider scope, even on its first sync.
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? PreviewKey { get; init; }
+}
 
 internal sealed record Intent(ActionKind Kind, string Target, string? Provider = null, ModelName? Name = null, string? NewId = null);
 
-internal sealed record Plan(Intent Intent, Deployment Row, Managed Owner, string Alias, Changes Changes,
+internal sealed record Plan(Intent Intent, Deployment Row, SyncRecord? History, string Alias, Changes Changes,
     Deployment[] Siblings, string Scope, Decision? Decision = null, Offering? Offer = null)
 {
     public ActionKind Kind => Intent.Kind;
     public string Id => Row.Id;
+    public string Provider => History?.Provider ?? Intent.Provider ?? "";
     public bool? Blocked => Kind switch
     {
         ActionKind.Disable or ActionKind.AutoDisable => true,
@@ -17,7 +23,7 @@ internal sealed record Plan(Intent Intent, Deployment Row, Managed Owner, string
         _ => Row.Blocked
     };
 
-    public bool Same(Plan current) => Intent == current.Intent && Alias == current.Alias && Owner == current.Owner
+    public bool Same(Plan current) => Intent == current.Intent && Alias == current.Alias && History == current.History
         && Scope == current.Scope && Decision == current.Decision && Litectl.Changes.Same(Row, current.Row)
         && Changes.Notes.SequenceEqual(current.Changes.Notes)
         && Changes.Desired.Count == current.Changes.Desired.Count
@@ -49,7 +55,9 @@ internal sealed partial class Manager(Settings settings, ModelApi api)
     {
         settings.CheckCurrent();
         var state = State.Load(settings);
-        var files = Definitions(settings);
+        var requests = selection.ToArray();
+        var files = requests.All(i => i.Kind == ActionKind.Remove)
+            ? ProviderFiles.Load(settings.Providers) : Definitions(settings);
         var rows = await api.Inventory(token);
         var routes = new Routes(files, state);
         var cache = new BrowseCache(settings, api);
@@ -57,7 +65,7 @@ internal sealed partial class Manager(Settings settings, ModelApi api)
             files.Providers.TryGetValue("openrouter", out var or) ? cache.Catalog(or).Data : null);
         Dictionary<string, Task<CatalogSnapshot>> reads = [];
         var results = new List<Preview>();
-        foreach (var request in selection)
+        foreach (var request in requests)
         {
             var intent = request.Kind == ActionKind.Add && request.NewId == null
                 ? request with { NewId = Guid.NewGuid().ToString() } : request;
@@ -74,7 +82,7 @@ internal sealed partial class Manager(Settings settings, ModelApi api)
         async Task<Preview> Prepare(Intent intent)
         {
             bool add = intent.Kind == ActionKind.Add;
-            if (intent.Kind is not (ActionKind.Add or ActionKind.Adopt or ActionKind.Rename or ActionKind.Release
+            if (intent.Kind is not (ActionKind.Add or ActionKind.Rename
                 or ActionKind.Enable or ActionKind.Disable or ActionKind.Remove))
                 throw new ConfigurationError("Unsupported interactive operation.");
             Binding? binding = null;
@@ -83,29 +91,38 @@ internal sealed partial class Manager(Settings settings, ModelApi api)
                 var selected = rows.SingleOrDefault(r => r.Id == intent.Target)
                     ?? throw new ConfigurationError("Deployment no longer visible.");
                 binding = routes.Bind(selected);
-                var expected = intent.Kind == ActionKind.Adopt ? Ownership.Unmanaged : Ownership.Managed;
-                if (binding.Ownership != expected) throw new ConfigurationError($"Requires {expected} status. {binding.Reason}");
+                if (state.Pending.ContainsKey(selected.Id))
+                    throw new ConfigurationError("Review the pending write first.");
+                if (intent.Kind == ActionKind.Remove)
+                {
+                    if (!selected.CanRemove)
+                        throw new ConfigurationError("LiteLLM can only remove database deployments. Edit the gateway configuration for this row.");
+                    // A direct deletion uses only LiteLLM's concrete database ID. Catalog and sync status are irrelevant.
+                    intent = intent with { Provider = binding.Provider?.Id };
+                    return new(intent, new(intent, selected, binding.History, selected.Alias, Changes.None,
+                        Routes.Siblings(rows, selected), binding.Status.ToString()));
+                }
+                if (!binding.Included && !(binding.Status == SyncStatus.Excluded && intent.Kind is ActionKind.Enable or ActionKind.Disable))
+                    throw new ConfigurationError(binding.Reason);
             }
             var manifest = Enabled(files, add ? intent.Provider : binding?.Provider?.Id);
             var provider = manifest.Definition;
             var link = state.For(provider);
             if (link.Disconnected) throw new ConfigurationError("Reconnect this provider first.");
-            Deployment[] Siblings(Deployment item) => rows.Where(x => x.Id != item.Id &&
-                x.Alias.Equals(item.Alias, StringComparison.OrdinalIgnoreCase)).ToArray();
-
-            if (intent.Kind is ActionKind.Enable or ActionKind.Disable or ActionKind.Remove or ActionKind.Release)
+            if (intent.Kind is ActionKind.Enable or ActionKind.Disable)
             {
                 var target = binding!.Row;
-                if (intent.Kind is ActionKind.Enable or ActionKind.Disable && target.Blocked != (intent.Kind == ActionKind.Enable))
+                if (target.Blocked != (intent.Kind == ActionKind.Enable))
                     throw new ConfigurationError("Unknown or unchanged block status.");
-                return new(intent, new(intent, target, binding.Owner!, target.Alias, Changes.None, Siblings(target),
-                    Disk.Hash(manifest.Unresolved)));
+                intent = intent with { Provider = provider.Id };
+                return new(intent, new(intent, target, binding.History, target.Alias, Changes.None,
+                    Routes.Siblings(rows, target), Disk.Hash(manifest.Unresolved)));
             }
 
             if (!reads.TryGetValue(provider.Id, out var fetch)) reads[provider.Id] = fetch = api.Catalog(provider, token);
             var catalog = await fetch;
             string route = add ? intent.Target : binding!.Lookup(catalog);
-            if (binding?.Owner is { } prior && prior.Route != route) throw new ConfigurationError("The exact route changed.");
+            if (binding?.History is { } prior && prior.Route != route) throw new ConfigurationError("The exact route changed.");
             var offer = names.List(provider, catalog).SingleOrDefault(o => o.Route == route);
             if (offer == null && !add && catalog.PublishedAlias(route) is { } published)
                 offer = names.Resolve(provider, published) with
@@ -124,9 +141,9 @@ internal sealed partial class Manager(Settings settings, ModelApi api)
             var row = binding?.Row ?? Routes.NewRow(offer, link.Primary, intent.NewId!);
             if (add)
             {
-                if (rows.Any(x => x.Id == row.Id) || state.Deployments.ContainsKey(row.Id))
+                if (rows.Any(x => x.Id == row.Id) || state.Deployments.ContainsKey(row.Id) || state.Exclusions.ContainsKey(row.Id))
                     throw new ConfigurationError("The proposed ID is already in use.");
-                if (state.Pending.Values.Any(p => p.Target == row.Id || p.Owner?.Provider == provider.Id && p.Owner.Route == route
+                if (state.Pending.Values.Any(p => p.Target == row.Id || p.History?.Provider == provider.Id && p.History.Route == route
                     || string.Equals(p.Alias, offer.Alias, StringComparison.OrdinalIgnoreCase)))
                     throw new ConfigurationError("Review an interrupted operation before adding this route.");
                 var equivalents = routes.Equivalents(rows, offer, catalog);
@@ -137,10 +154,10 @@ internal sealed partial class Manager(Settings settings, ModelApi api)
             }
             if (rows.Any(x => x.Id != row.Id && x.Alias.Equals(offer.Alias, StringComparison.OrdinalIgnoreCase)))
                 throw new ConfigurationError($"Public alias {offer.Alias} is in use. Choose a different offering or correct the identity.");
-            var owner = binding?.Owner is { } current ? current with { Name = offer.Name }
-                : new Managed(provider.Id, route, row.Credential, Routes.Fingerprint(row), offer.Name, default);
+            var history = binding?.History is { } current ? current with { Name = offer.Name }
+                : new SyncRecord(provider.Id, route, row.Credential, Routes.Fingerprint(row), offer.Name, default);
             var changes = Changes.Build(add ? null : row, offer.Name, offer.Synthetic ? null : offer.Model);
-            return new(intent, new(intent, row, owner, offer.Alias, changes, Siblings(row), api.CatalogScope(manifest), decision, offer));
+            return new(intent, new(intent, row, history, offer.Alias, changes, Routes.Siblings(rows, row), api.CatalogScope(manifest), decision, offer));
         }
     }
 }

@@ -59,12 +59,12 @@ internal sealed partial class Tui
                     nav.Push(() => new("Connected to LiteLLM",
                         [
                             .. returnToOffering ? new[] { new Choice("return", "Return to selected offering", nav.Back) } : [],
-                            new("review", "Review deployments for adoption", () => { nav.Back(); nav.Go(1); }),
+                            new("review", "Review deployments and sync", () => { nav.Back(); nav.Go(1); }),
                             new("cron", "Set up daily sync", Schedule),
                             new("browse", "Browse models", nav.Root)
                         ],
-                        [$"{count} deployments visible · nothing adopted",
-                         "Provider discovery and catalog refresh run in the background.",
+                        [$"{count} deployments visible · supported providers sync by default",
+                         "Review exclusions in Deployments before enabling cron.",
                          "Cron is optional. You can set it up later in Settings."]));
                 }, e => ConnectionFailed(Problems.Describe(e), returnToOffering));
             }, true, "Send only to " + proposed.Gateway,
@@ -155,8 +155,8 @@ internal sealed partial class Tui
         if (previous.AutoDisable && !next.AutoDisable)
         {
             var state = State.Load(previous);
-            foreach (var (id, owner) in state.Deployments.ToArray())
-                state.Deployments[id] = owner with { Presence = null };
+            foreach (var (id, history) in state.Deployments.ToArray())
+                state.Deployments[id] = history with { Presence = null };
             state.Save(previous);
         }
         next.Save();

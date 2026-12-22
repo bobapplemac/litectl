@@ -1,6 +1,6 @@
 namespace Litectl;
 
-internal sealed record Availability(Managed Owner, string Message, bool ShouldBlock);
+internal sealed record Availability(SyncRecord History, string Message, bool ShouldBlock);
 
 internal sealed record CatalogRead(Manifest Manifest, string Scope, CatalogSnapshot Catalog, string? Inconclusive)
 {
@@ -17,39 +17,39 @@ internal sealed record CatalogRead(Manifest Manifest, string Scope, CatalogSnaps
         return new(manifest, scope, catalog, warning);
     }
 
-    public Availability Check(Managed owner, Deployment row, Settings settings)
+    public Availability Check(SyncRecord history, Deployment row, Settings settings)
     {
         var provider = Manifest.Definition;
         bool enabled = provider.Sync.AutoDisableMissingModels ?? settings.AutoDisable;
         int threshold = provider.Sync.MissingModelConfirmations ?? settings.Threshold;
-        string route = owner.Route;
-        if (!enabled || owner.Presence?.Scope != Scope || owner.AutoBlocked && row.Blocked == false)
-            owner = owner with { Presence = null };
-        if (row.Blocked == false) owner = owner with { AutoBlocked = false };
+        string route = history.Route;
+        if (!enabled || history.Presence?.Scope != Scope || history.AutoBlocked && row.Blocked == false)
+            history = history with { Presence = null };
+        if (row.Blocked == false) history = history with { AutoBlocked = false };
 
         if (Catalog.ObservedIds.Contains(route))
         {
             bool eligible = Catalog.Exact(route) != null;
-            bool returned = owner.Presence?.Absences > 0 || owner.AutoBlocked && owner.Status == "Disabled after confirmed absences";
+            bool returned = history.Presence?.Absences > 0 || history.AutoBlocked && history.Status == "Disabled after confirmed absences";
             var observed = enabled && eligible && Inconclusive == null ? new Presence(Scope, 0, DateTimeOffset.UtcNow)
-                : owner.Presence is { } p ? p with { Absences = 0 } : null;
+                : history.Presence is { } p ? p with { Absences = 0 } : null;
             string result = !eligible ? "Present but ineligible" : returned ? "Returned" : "Present";
             if (row.Blocked == true) result += " · blocked, enable manually";
-            return new(owner with { Presence = observed }, result, false);
+            return new(history with { Presence = observed }, result, false);
         }
         if (Catalog.PublishedAlias(route) != null)
-            return new(owner, "Published alias only · absence unproven", false);
+            return new(history, "Published alias only · absence unproven", false);
         if (provider.Variants?.Any(v => v.Selectable && route.EndsWith(v.Suffix, StringComparison.Ordinal)
             && Catalog.ObservedIds.Contains(route[..^v.Suffix.Length])) == true)
-            return new(owner, "Selectable route · no independent absence evidence", false);
-        if (!enabled) return new(owner, "Missing · automatic disabling off", false);
-        if (Inconclusive != null) return new(owner, "Missing · " + Inconclusive, false);
-        if (owner.Presence == null) return new(owner, "Missing · no prior confirmed exact presence", false);
-        if (row.Blocked == true) return new(owner, "Missing · already blocked", false);
-        if (row.Blocked == null) return new(owner, "Missing · block status unknown", false);
+            return new(history, "Selectable route · no independent absence evidence", false);
+        if (!enabled) return new(history, "Missing · automatic disabling off", false);
+        if (Inconclusive != null) return new(history, "Missing · " + Inconclusive, false);
+        if (history.Presence == null) return new(history, "Missing · no prior confirmed exact presence", false);
+        if (row.Blocked == true) return new(history, "Missing · already blocked", false);
+        if (row.Blocked == null) return new(history, "Missing · block status unknown", false);
 
-        int count = Math.Min(threshold, owner.Presence.Absences + 1);
-        owner = owner with { Presence = owner.Presence with { Absences = count } };
-        return new(owner, $"Missing {count}/{threshold}", count >= threshold);
+        int count = Math.Min(threshold, history.Presence.Absences + 1);
+        history = history with { Presence = history.Presence with { Absences = count } };
+        return new(history, $"Missing {count}/{threshold}", count >= threshold);
     }
 }

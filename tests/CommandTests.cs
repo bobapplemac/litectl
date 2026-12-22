@@ -16,11 +16,11 @@ public class CommandTests : ManagerTests
     public async Task StatusIsOfflineAndDoctorDoesNotTestWrites()
     {
         Gateway.Add("a");
-        await Act(new(ActionKind.Adopt, "a"));
+        await Act(new(ActionKind.Rename, "a"));
         Gateway.Calls.Clear();
         var status = await Command("status");
         Assert.Equal(0, status.Code);
-        Assert.Contains("1 managed", status.Json.GetProperty("summary").GetString());
+        Assert.Contains("1 with history", status.Json.GetProperty("summary").GetString());
         Assert.Empty(Gateway.Calls);
         Gateway.DenyListing = true;
         var doctor = await Command("doctor");
@@ -36,8 +36,8 @@ public class CommandTests : ManagerTests
     {
         Gateway.Add("a");
         Gateway.Add("b", "other", FakeGateway.Unrelated);
-        await Act(new(ActionKind.Adopt, "a"));
-        await Act(new(ActionKind.Adopt, "b"));
+        await Act(new(ActionKind.Rename, "a"));
+        await Act(new(ActionKind.Rename, "b"));
         Gateway.Rows.Remove("b");
         Config.With("logging.file_enabled", true).Save();
         var preview = await Command("sync", "--dry-run");

@@ -35,7 +35,11 @@ internal sealed partial class Tui
         nav = new(new(Models), new(Deployments), new(Providers), new(Preferences));
     }
 
-    private int PendingCount => state.Pending.Count + state.Deployments.Values.Count(m => m.Review != null);
+    private IEnumerable<KeyValuePair<string, SyncRecord>> Suspended() => state.Deployments.Where(p =>
+        !state.Pending.ContainsKey(p.Key) && (p.Value.Review != null ||
+            deployments.Any(b => b.Row.Id == p.Key && b.Status == SyncStatus.Review)));
+
+    private int PendingCount => state.Pending.Count + Suspended().Count();
 
     private string Status()
     {
@@ -50,7 +54,7 @@ internal sealed partial class Tui
         var failed = catalogs.Where(p => p.Value.Error != null).Select(p => p.Key).ToArray();
         if (failed.Length > 0) return "Check Providers · " + string.Join(", ", failed);
         var source = offline ? "Offline" : online ? new Uri(settings.Gateway).Authority : "Catalog only";
-        return $"{source}   {offers.Length} offerings   {state.Deployments.Count} managed";
+        return $"{source}   {offers.Length} offerings" + (online ? $"   {deployments.Count(b => b.Included)} included" : "");
     }
 
     public async Task<int> Run(CancellationToken token)

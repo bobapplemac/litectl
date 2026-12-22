@@ -24,8 +24,10 @@ as_user test ! -w "$root/litectl"
 as_user test ! -w "$root"
 as_user test -w "$root/data"
 as_user /usr/local/bin/litectl status
-as_user sh -ec 'echo preserve > /opt/litectl/data/fixture; printf "%s\n" "[litellm]" "management_key = \"synthetic-local\"" > /opt/litectl/settings.toml'
-as_user /usr/local/bin/litectl sync --json
+as_user sh -ec 'echo preserve > /opt/litectl/data/fixture; printf "%s\n" "[litellm]" "base_url = \"http://127.0.0.1:1\"" "management_key = \"synthetic-local\"" > /opt/litectl/settings.toml'
+as_user /usr/local/bin/litectl status --json
+# Even with no history a sync checks inventory. An offline gateway must never report success.
+expect_failure as_user /usr/local/bin/litectl sync --json
 before=$(sha256sum "$root/settings.toml" "$root/data/fixture")
 expect_failure install_test bad r10
 [[ $(version) == r9 ]]
@@ -43,5 +45,5 @@ expect_failure install_test r11
 expect_failure install_test r12
 [[ $(version) == r10 ]]
 [[ $(sha256sum "$root/settings.toml" "$root/data/fixture") == "$before" ]]
-as_user /usr/local/bin/litectl sync --dry-run
+expect_failure as_user /usr/local/bin/litectl sync --dry-run
 echo "Installation, upgrade, rollback and permissions verified"

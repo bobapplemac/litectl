@@ -106,7 +106,7 @@ internal sealed partial class Tui
                 if (offer != null) choices.Add(new("offer", "View current offering", () => Detail(key)));
                 if (registered.Length == 0) choices.Add(new("forget", "Forget saved identity", () =>
                     nav.Confirm("Forget this identity?", ["This changes local naming suggestions only."], "Forget", () =>
-                        Run("Checking ownership", async token =>
+                        Run("Checking saved identities", async token =>
                         {
                             using var file = await Disk.Acquire(settings.Data, token);
                             settings.CheckCurrent();
@@ -122,6 +122,6 @@ internal sealed partial class Tui
                      $"Proposed at acceptance   {decision.Candidate.Id} · {decision.Candidate.Title}",
                      offer?.Suggested is { } latest ? $"Current suggestion   {latest.Id} · {latest.Title}" : offer?.Evidence ?? "Catalog unavailable"]));
             }, decision.Name.Id);
-        }), state.Decisions.Count == 0 ? ["Add or adopt a model to remember its identity."] : null), results: true);
+        }), state.Decisions.Count == 0 ? ["Add a model or confirm its canonical name to remember its identity."] : null), results: true);
     }
 }

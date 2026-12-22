@@ -7,7 +7,7 @@ internal sealed record Report(string Command, bool Success, string Summary, Outc
     public static Report Reconcile(Outcome[] results, bool dry)
     {
         int passed = results.Count(r => r.Success);
-        string summary = results.Length == 0 ? "No managed deployments." :
+        string summary = results.Length == 0 ? "No deployments eligible for sync." :
             $"{(dry ? "Preview" : "Sync")} · {passed} completed, {results.Length - passed} failed";
         return new("sync", passed == results.Length, summary, results, dry);
     }
@@ -33,15 +33,17 @@ internal sealed partial class Manager
             var label = p.Enabled ? cache.Catalog(manifest).Label(settings) : "disabled";
             items.Add(new("cache", id, true, $"{label} · auto-disable {policy} · {(state.For(p).Disconnected ? "disconnected" : "connection untested")}"));
         }
-        foreach (var (id, owner) in state.Deployments)
-            items.Add(new(id, owner.Provider, true, $"{owner.Route} · {owner.Status ?? "sync unknown"} · verified {owner.LastVerified?.ToString("u") ?? "never"}",
-                Absences: owner.Presence?.Absences ?? 0));
+        foreach (var (id, history) in state.Deployments)
+            items.Add(new(id, history.Provider, true, $"{history.Route} · {history.Status ?? "sync unknown"} · verified {history.LastVerified?.ToString("u") ?? "never"}",
+                Absences: history.Presence?.Absences ?? 0));
+        foreach (var (id, excluded) in state.Exclusions)
+            items.Add(new(id, excluded.Provider ?? "", true, "Excluded from sync"));
         foreach (var pending in state.Pending.Values)
             items.Add(new(pending.Target, pending.Provider, true, $"Pending {pending.Action} since {pending.Started:u} · review in Deployments"));
         var sync = state.LastSync?.ToString("u") ?? "never";
         int suspended = state.Deployments.Values.Count(m => m.Review != null);
         return new("status", files.Errors.Count == 0,
-            $"Local state · {state.Deployments.Count} managed · last sync {sync} · {state.Pending.Count} pending · {suspended} suspended", [.. items]);
+            $"Local state · {state.Deployments.Count} with history · {state.Exclusions.Count} excluded · last sync {sync} · {state.Pending.Count} pending · {suspended} suspended", [.. items]);
     }
 
     public async Task<Report> Doctor(CancellationToken token)
@@ -51,7 +53,7 @@ internal sealed partial class Manager
         var items = new List<Outcome>();
         void Check(string target, string message, bool okay = true) => items.Add(new(target, "", okay, message));
         Check("Settings", settings.Configured ? "Verified · valid TOML" : "Unconfigured. Open the console to set up.", settings.Configured);
-        Check("State", $"Readable · {state.Deployments.Count} locally managed · {state.Pending.Count} pending");
+        Check("State", $"Readable · {state.Deployments.Count} with history · {state.Exclusions.Count} excluded · {state.Pending.Count} pending");
         Check("Runtime", $"{RuntimeInformation.OSDescription} · {RuntimeInformation.ProcessArchitecture} · {Program.Revision}");
         var binary = Environment.ProcessPath!;
         bool installed = binary == "/opt/litectl/litectl";
@@ -89,16 +91,18 @@ internal sealed partial class Manager
                 var rows = await api.Inventory(token);
                 Check("LiteLLM inventory", $"Verified · {rows.Count} visible deployments · complete visibility untested");
                 var routes = new Routes(files, state);
-                foreach (var id in state.Deployments.Keys)
+                var included = rows.Select(routes.Bind).Where(b => b.Included).ToArray();
+                Check("Sync", $"{included.Length} included by provider · {rows.Count - included.Length} skipped");
+                foreach (var id in included.Select(b => b.Row.Id).Union(state.Deployments.Keys))
                 {
                     try
                     {
                         var binding = routes.Bind(await api.Read(id, token));
-                        Check(id, binding.Reason, binding.Ownership == Ownership.Managed);
+                        Check(id, binding.Reason, binding.Included || binding.Status == SyncStatus.Paused);
                     }
                     catch (Exception e) when (e is ApiError or ConfigurationError) { Check(id, Problems.Describe(e), false); }
                 }
-                var used = state.Deployments.Values.Select(p => p.Credential).OfType<string>().ToHashSet();
+                var used = included.Select(b => b.Row.Credential).OfType<string>().ToHashSet();
                 var names = files.Providers.Values.Where(v => v.Definition.Enabled)
                     .SelectMany(v => state.For(v.Definition).All()).Concat(used).Distinct().ToArray();
                 var found = await api.Discover(names, token);

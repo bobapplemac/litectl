@@ -16,7 +16,7 @@ internal sealed partial class Tui
                 new("name", "Verify an existing credential by name", () => nav.Ask("Existing LiteLLM credential", name, Choose)),
                 new("create", "Create a new LiteLLM credential", () => nav.Ask("New LiteLLM credential name", name,
                     selected => ReviewConnection(provider, selected, ConnectionAction.Create, parent)))
-            ], ["Existing deployments keep their current credential. No silent adoption."]));
+            ], ["Existing routes keep their credentials and sync unless excluded."]));
     }
 
     private void ReviewConnection(ProviderDefinition provider, string name, ConnectionAction action, Page parent)
@@ -42,12 +42,14 @@ internal sealed partial class Tui
                 ConnectionAction.Associate => "Use this name for new deployments",
                 ConnectionAction.Create => "Create credential",
                 ConnectionAction.Replace => "Update provider key",
-                _ => $"Disconnect and release {plan.Owners.Length} deployments"
+                _ => $"Disconnect and pause sync for {plan.SyncTargets.Length} deployments"
             };
             if (action == ConnectionAction.Disconnect)
-                lines.Add("Keep every LiteLLM deployment and credential intact. Reconnection will require fresh adoption.");
+                lines.Add("Keep all deployments and credentials. Reconnecting resumes sync except for excluded deployments.");
+            if (action is ConnectionAction.Associate or ConnectionAction.Create)
+                lines.Add("Supported deployments sync automatically unless excluded. Public aliases stay unchanged.");
             if (action == ConnectionAction.Replace)
-                lines.Add("All uses of this credential will change, including unmanaged or hidden deployments.");
+                lines.Add("All uses of this credential will change, including excluded or hidden deployments.");
 
             void Apply(string? secret) => Run("Checking dependencies and saving", ct => manager.Connect(plan, secret, ct),
                 outcomes => { nav.PopTo(parent); Finished(outcomes); }, FailedWrite);

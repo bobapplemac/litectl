@@ -8,9 +8,9 @@ internal sealed partial class Manager
     public async Task<Outcome[]> Commit(Plan[] approved, CancellationToken token)
     {
         if (approved.Length == 0) return [];
-        if (approved.Length > 1 && approved.Any(p => p.Kind != ActionKind.Adopt)
+        if (approved.Length > 1 && approved.Any(p => p.Kind != ActionKind.Rename)
             || approved.Select(p => p.Id).Distinct().Count() != approved.Length)
-            throw new ConfigurationError("Only distinct adoptions can be committed in a batch.");
+            throw new ConfigurationError("Only distinct name changes can be committed in a batch.");
         using var file = await Disk.Acquire(settings.Data, token);
         settings.CheckCurrent();
         var state = State.Load(settings);
@@ -24,32 +24,51 @@ internal sealed partial class Manager
                 if (fresh[i].Plan is not { } current || !plan.Same(current))
                     throw new ConfigurationError(fresh[i].Problem ?? Changed);
                 await Write(state, current, token);
-                results.Add(new(plan.Id, plan.Owner.Provider, true, plan.Kind + " verified", plan.Changes.Delta));
+                results.Add(new(plan.Id, plan.Provider, true, plan.Kind + " verified", plan.Changes.Delta));
             }
             catch (Exception e) when (e is ApiError or ConfigurationError)
             {
-                results.Add(new(plan.Id, plan.Owner.Provider, false, Problems.Describe(e)));
+                results.Add(new(plan.Id, plan.Provider, false, Problems.Describe(e)));
             }
         }
         return [.. results];
     }
 
+    // A reversible local preference. No provider request, credential change or LiteLLM write.
+    public async Task SetSync(Binding expected, bool include, CancellationToken token)
+    {
+        using var file = await Disk.Acquire(settings.Data, token);
+        settings.CheckCurrent();
+        var state = State.Load(settings);
+        var live = await api.Read(expected.Row.Id, token);
+        var current = new Routes(Definitions(settings), state).Bind(live);
+        if (!current.CanToggle || current.Included == include || expected.Status != current.Status
+            || current.Provider?.Id != expected.Provider?.Id || !Changes.Same(expected.Row, live))
+            throw new ConfigurationError(Changed);
+        if (include) state.Exclusions.Remove(live.Id);
+        else state.Exclude(live, current.Provider!.Id);
+        state.Save(settings);
+    }
+
     private async Task Write(State state, Plan plan, CancellationToken token)
     {
         var id = plan.Id;
-        var owner = plan.Owner;
+        var history = plan.History;
         var create = plan.Kind == ActionKind.Add;
         var remove = plan.Kind == ActionKind.Remove;
         var block = plan.Kind is ActionKind.Enable or ActionKind.Disable or ActionKind.AutoDisable;
         if (state.Pending.ContainsKey(id)) throw new ConfigurationError("Review the pending write before continuing.");
 
         settings.CheckCurrent();
-        var files = Definitions(settings);
-        var provider = Enabled(files, owner.Provider);
+        var files = remove ? ProviderFiles.Load(settings.Providers) : Definitions(settings);
         var routes = new Routes(files, state);
-        string scope = plan.Kind is ActionKind.Release or ActionKind.Enable or ActionKind.Disable or ActionKind.Remove
-            ? Disk.Hash(provider.Unresolved) : api.CatalogScope(provider);
-        if (scope != plan.Scope) throw new ConfigurationError(Changed);
+        if (!remove)
+        {
+            var provider = Enabled(files, plan.Provider);
+            string scope = plan.Kind is ActionKind.Enable or ActionKind.Disable
+                ? Disk.Hash(provider.Unresolved) : api.CatalogScope(provider);
+            if (scope != plan.Scope) throw new ConfigurationError(Changed);
+        }
         IReadOnlyList<Deployment>? inventory = null;
         if (create || remove || block || plan.Offer != null)
         {
@@ -58,7 +77,7 @@ internal sealed partial class Manager
                 throw new ConfigurationError("Alias in use. " + Changed);
             if (block || remove)
             {
-                var siblings = inventory.Where(r => r.Id != id && r.Alias.Equals(plan.Alias, StringComparison.OrdinalIgnoreCase)).ToArray();
+                var siblings = Routes.Siblings(inventory, plan.Row);
                 if (siblings.Length != plan.Siblings.Length || !plan.Siblings.All(s => siblings.Any(r => Changes.Same(s, r))))
                     throw new ConfigurationError("Siblings changed. " + Changed);
             }
@@ -66,32 +85,38 @@ internal sealed partial class Manager
 
         if (create)
         {
+            var offer = plan.Offer!;
             if (inventory!.Any(row => row.Id == id ||
-                (Routes.Matches(row, provider.Definition, owner.Route) || plan.Offer!.Model.AliasIds.Any(a =>
-                    Routes.Matches(row, provider.Definition, a)) && !plan.Offer.Synthetic)
-                && (routes.Bind(row).Provider?.Id == owner.Provider || row.Credential == owner.Credential)))
+                (Routes.Matches(row, offer.Provider, offer.Route) || !offer.Synthetic && offer.Model.AliasIds.Any(a =>
+                    Routes.Matches(row, offer.Provider, a)))
+                && (routes.Bind(row).Provider?.Id == offer.Provider.Id || row.Credential == plan.Row.Credential)))
                 throw new ConfigurationError("An equivalent deployment may exist. " + Changed);
-            await api.VerifyCredential(owner.Credential!, token);
+            await api.VerifyCredential(plan.Row.Credential!, token);
         }
         else
         {
             var current = await api.Read(id, token);
-            var bound = routes.Bind(current);
-            if (!Changes.Same(plan.Row, current) || bound.Provider?.Id != owner.Provider
-                || bound.Ownership != (plan.Kind == ActionKind.Adopt ? Ownership.Unmanaged : Ownership.Managed))
-                throw new ConfigurationError(Changed);
+            if (!Changes.Same(plan.Row, current)) throw new ConfigurationError(Changed);
+            if (remove)
+            {
+                if (!current.CanRemove || !inventory!.Any(r => Changes.Same(current, r))) throw new ConfigurationError(Changed);
+            }
+            else
+            {
+                var bound = routes.Bind(current);
+                var manualBlock = plan.Kind is ActionKind.Enable or ActionKind.Disable;
+                if (bound.Provider?.Id != plan.Provider || !(manualBlock ? bound.CanToggle : bound.Included))
+                    throw new ConfigurationError(Changed);
+            }
         }
 
-        if (plan.Kind == ActionKind.Release)
-        {
-            state.Deployments.Remove(id);
-            state.Save(settings);
-            return;
-        }
-        if (remove && owner.Credential != null) await api.VerifyCredential(owner.Credential, token);
-        var pending = new Pending(plan.Kind, id, owner.Provider, owner.Credential, DateTimeOffset.UtcNow,
-            owner, plan.Alias, plan.Blocked, plan.Changes.Desired,
-            block || remove ? plan.Siblings.ToDictionary(r => r.Id, Routes.Sibling) : null, plan.Decision);
+        // Deletion never requires managing the provider or its key. Verify retention when lookup is granted.
+        bool checkCredential = remove && plan.Row.Credential is { } name && NamedCredential.Valid(name)
+            && (await api.Lookup(name, token)).Status == Access.Verified;
+        var pending = new Pending(plan.Kind, id, plan.Provider, plan.Row.Credential, DateTimeOffset.UtcNow,
+            history, plan.Alias, plan.Blocked, plan.Changes.Desired,
+            block || remove ? plan.Siblings.ToDictionary(r => r.Id, Routes.Sibling) : null, plan.Decision,
+            Routes.Fingerprint(plan.Row));
 
         if (!create && !remove && !block && plan.Row.Alias == plan.Alias && plan.Changes.Delta.Length == 0)
         {
@@ -125,7 +150,7 @@ internal sealed partial class Manager
                 if ((await api.Inventory(token, id)).Count > 0) throw new ConfigurationError("Deleted target is still visible.");
             }
             catch (ApiError e) when (e.Status is HttpStatusCode.BadRequest or HttpStatusCode.NotFound) { }
-            if (owner.Credential != null) await api.VerifyCredential(owner.Credential, token);
+            if (checkCredential) await api.VerifyCredential(plan.Row.Credential!, token);
             VerifySiblings(pending, after);
         }
         else await Verify(pending, token);
@@ -135,14 +160,14 @@ internal sealed partial class Manager
     private static void VerifySiblings(Pending pending, IReadOnlyList<Deployment> rows)
     {
         foreach (var (id, hash) in pending.Siblings ?? [])
-            if (!rows.Any(r => r.Id == id && Routes.Sibling(r) == hash))
+            if (!rows.Any(r => r.Id == id && (pending.Fingerprint == null ? Routes.LegacySibling(r) : Routes.Sibling(r)) == hash))
                 throw new ConfigurationError("Sibling verification failed. Check LiteLLM before continuing.");
     }
 
     private async Task Verify(Pending pending, CancellationToken token)
     {
         var saved = await api.Read(pending.Target, token);
-        if (!saved.CanWrite || Routes.Fingerprint(saved) != pending.Owner!.Fingerprint
+        if (!saved.CanWrite || Routes.Fingerprint(saved) != (pending.Fingerprint ?? pending.History?.Fingerprint)
             || saved.Alias != pending.Alias || pending.Blocked != null && saved.Blocked != pending.Blocked
             || saved.Provider != null && saved.Provider != pending.Provider
             || pending.Fields!.Any(p => !Changes.Equal(Changes.Current(saved, p.Key), p.Value, p.Key)))
@@ -152,35 +177,38 @@ internal sealed partial class Manager
 
     private void Complete(State state, Pending pending)
     {
-        var owner = pending.Owner!;
         if (pending.Action == ActionKind.Remove)
-            state.Deployments.Remove(pending.Target);
-        else
+            state.Forget(pending.Target);
+        else if (pending.History is { } history)
         {
-            if (owner.Since == default) owner = owner with { Since = pending.Started };
-            if (pending.Action == ActionKind.Enable) owner = owner with { Presence = null, AutoBlocked = false, Status = "Enabled manually" };
-            if (pending.Action == ActionKind.Disable) owner = owner with { AutoBlocked = false, Status = "Disabled manually" };
-            if (pending.Action == ActionKind.AutoDisable) owner = owner with { AutoBlocked = true, Status = "Disabled after confirmed absences" };
-            if (pending.Decision != null) state.Decisions[Registry.Key(owner.Provider, owner.Route)] = pending.Decision;
-            state.Deployments[pending.Target] = owner;
+            if (history.Since == default) history = history with { Since = pending.Started };
+            if (pending.Action == ActionKind.Enable) history = history with { Presence = null, AutoBlocked = false, Status = "Enabled manually" };
+            if (pending.Action == ActionKind.Disable) history = history with { AutoBlocked = false, Status = "Disabled manually" };
+            if (pending.Action == ActionKind.AutoDisable) history = history with { AutoBlocked = true, Status = "Disabled after confirmed absences" };
+            if (pending.Decision != null) state.Decisions[Registry.Key(history.Provider, history.Route)] = pending.Decision;
+            state.Deployments[pending.Target] = history;
         }
         state.Pending.Remove(pending.Target);
         state.Save(settings);
     }
 
-    public async Task<string> Relinquish(string id, Managed prior, Deployment? expected, CancellationToken token)
+    public async Task<string> ResetHistory(string id, SyncRecord prior, Deployment? expected, CancellationToken token)
     {
         using var file = await Disk.Acquire(settings.Data, token);
         settings.CheckCurrent();
         var state = State.Load(settings);
-        if (prior.Review == null || prior != state.Deployments.GetValueOrDefault(id) || state.Pending.ContainsKey(id))
+        if (prior != state.Deployments.GetValueOrDefault(id) || state.Pending.ContainsKey(id))
             throw new ConfigurationError(Changed);
         var row = (await api.Inventory(token)).SingleOrDefault(r => r.Id == id);
         if (row == null ? expected != null : expected == null || !Changes.Same(row, expected)
             || !Changes.Same(row, await api.Read(id, token))) throw new ConfigurationError(Changed);
-        state.Deployments.Remove(id);
+        if (prior.Review == null && (row == null || new Routes(Definitions(settings), state).Bind(row).Status != SyncStatus.Review))
+            throw new ConfigurationError(Changed);
+        state.Forget(id);
+        if (row != null) state.Exclude(row, prior.Provider);
         state.Save(settings);
-        return "Management and absence history cleared locally. Review the current route before fresh adoption.";
+        return row == null ? "Cleared local history. No gateway changes."
+            : "Old history cleared. This route stays excluded until you include it in sync.";
     }
 
     public async Task<string> Recover(string id, Pending expected, bool relinquish, CancellationToken token)
@@ -208,15 +236,16 @@ internal sealed partial class Manager
             }
             await Verify(pending, token);
             Complete(state, pending);
-            return "Read-back matches the approved plan. Management confirmed.";
+            return "Read-back matches the approved plan. Write verified.";
         }
         else
         {
-            await api.Inventory(token);
-            state.Deployments.Remove(id);
+            var current = (await api.Inventory(token)).SingleOrDefault(r => r.Id == id);
+            state.Forget(id);
+            if (current != null) state.Exclude(current, pending.Provider.Length == 0 ? null : pending.Provider);
         }
         state.Pending.Remove(id);
         state.Save(settings);
-        return "Cleared locally. No LiteLLM changes. Adopt again to manage a surviving deployment.";
+        return "Cleared locally. No LiteLLM changes. Any surviving deployment is excluded from sync.";
     }
 }

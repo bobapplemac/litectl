@@ -55,37 +55,39 @@ internal sealed partial class Tui
     private View Deployments() => new("Deployments",
         [
             new("all", "All visible deployments", () => ListDeployments(_ => true)),
-            .. Enum.GetValues<Ownership>().Select(o => new Choice("status-" + o, $"{o}   {deployments.Count(b => b.Ownership == o)}",
-                () => ListDeployments(b => b.Ownership == o))),
+            new("sync", "Preview sync", () => nav.Push(() => new("Sync scope",
+                [new("all", "All included", () => PreviewSync(null)), new("selected", "Select deployments", () => SelectDeployments(false))]))),
+            new("excluded", $"Excluded from sync   {deployments.Count(b => b.Status == SyncStatus.Excluded)}",
+                () => ListDeployments(b => b.Status == SyncStatus.Excluded)),
+            new("skipped", "Unsupported, paused or pending", () => ListDeployments(b => !b.CanToggle)),
             new("blocked", "Blocked", () => ListDeployments(b => b.Row.Blocked == true)),
             new("provider", "Filter by provider", () => nav.Push(() => new("Deployment providers",
                 files.Providers.Keys.Select(id => new Choice(id, id, () => ListDeployments(b => b.Provider?.Id == id)))))),
-            new("adopt", "Select deployments to adopt", () => SelectDeployments(true)),
-            new("sync", "Preview sync", () => nav.Push(() => new("Sync scope",
-                [new("all", "All managed", () => PreviewSync(null)), new("selected", "Select deployments", () => SelectDeployments(false))]))),
+            new("names", "Review names in bulk", () => SelectDeployments(true)),
             new("pending", $"Review pending actions   {PendingCount}", PendingActions),
             new("refresh", "Refresh inventory", () => Reload(start: true))
-        ], [online ? $"{deployments.Length} visible · discovery never adopts"
+        ], [online ? $"{deployments.Length} visible · {deployments.Count(b => b.Included)} included in sync"
             : gatewayError ?? (offline ? "Offline" : "Waiting for a LiteLLM connection")]);
 
     private void ListDeployments(Func<Binding, bool> filter)
     {
         nav.Push(() => new("Deployments", deployments.Where(filter).Select(b => new Choice(b.Row.Id,
-            $"{b.Row.Alias}   {b.Ownership}   {(b.Row.Blocked == true ? "blocked" : "")}",
-            () => Inspect(b.Row.Id), $"{b.Provider?.Id} {b.Row.Model} {b.Row.Id} {b.Row.Credential}"))), results: true);
+            $"{b.Status}   {(b.Row.Blocked == true ? "blocked   " : "")}{b.Row.Alias}",
+            () => Inspect(b.Row.Id), $"{b.Provider?.Id} {b.Row.Model} {b.Row.Id} {b.Row.Credential} {Deployment.Text(b.Row.Info, Metadata.DisplayNameField)}"))), results: true);
     }
 
     private IEnumerable<string> DeploymentLines(Binding binding)
     {
         var row = binding.Row;
         yield return row.Id;
-        yield return $"{binding.Ownership} · {binding.Reason}";
+        yield return $"{binding.Status} · {binding.Reason}";
         yield return $"{row.Model} · {(row.Blocked == null ? "block status unknown" : row.Blocked == true ? "blocked" : "enabled")}";
         yield return $"Credential   {row.Credential ?? "no named credential"}";
-        if (binding.Owner is { } owner)
+        if (!row.CanRemove) yield return "Read-only · edit the source configuration to remove this entry.";
+        if (binding.History is { } history)
         {
-            yield return $"Last verified   {owner.LastVerified?.ToString("u") ?? "never"}";
-            yield return $"Missing confirmations   {owner.Presence?.Absences ?? 0}   {owner.Status}";
+            yield return $"Last verified   {history.LastVerified?.ToString("u") ?? "never"}";
+            yield return $"Missing confirmations   {history.Presence?.Absences ?? 0}   {history.Status}";
         }
         foreach (var field in Metadata.Fields.Keys)
         {
@@ -99,20 +101,40 @@ internal sealed partial class Tui
         var binding = deployments.SingleOrDefault(x => x.Row.Id == id);
         if (binding == null) return new("Deployment unavailable", [new("back", "Back", nav.Back)]);
         var choices = new List<Choice>();
-        if (binding.Ownership == Ownership.Unmanaged)
-            choices.Add(new("adopt", "Preview adoption", () => Preview(new(ActionKind.Adopt, id))));
-        if (binding.Ownership == Ownership.Managed)
+        if (binding.Included)
         {
             choices.Add(new("sync", "Preview differences and sync", () => PreviewSync(new HashSet<string> { id })));
             choices.Add(new("name", "Review canonical name and alias", () => Preview(new(ActionKind.Rename, id))));
+        }
+        if (binding.CanToggle)
+        {
+            choices.Add(new("toggle", binding.Included ? "Exclude from sync" : "Include in sync", () => ToggleSync(binding)));
             if (binding.Row.Blocked is bool blocked)
                 choices.Add(new("block", blocked ? "Enable" : "Disable", () =>
                     Preview(new(blocked ? ActionKind.Enable : ActionKind.Disable, id))));
-            choices.Add(new("release", "Release management", () => Preview(new(ActionKind.Release, id))));
-            choices.Add(new("remove", "Remove this deployment", () => Preview(new(ActionKind.Remove, id))));
         }
+        if (binding.Status == SyncStatus.Review)
+            choices.Add(new("pending", "Review pending actions", PendingActions));
+        if (binding.Row.CanRemove && !state.Pending.ContainsKey(id))
+            choices.Add(new("remove", "Remove this deployment", () => Preview(new(ActionKind.Remove, id))));
         if (binding.Provider is { } p) choices.Add(new("provider", "Open provider", () => Provider(p.Id)));
         choices.Add(new("back", "Back", nav.Back));
         return new(binding.Row.Alias, choices, DeploymentLines(binding));
     });
+    private void ToggleSync(Binding binding)
+    {
+        var manager = Management();
+        bool include = !binding.Included;
+        Run("Checking deployment and saving preference", async ct =>
+        {
+            await manager.SetSync(binding, include, ct);
+            return include;
+        }, enabled =>
+        {
+            Reload();
+            var routes = new Routes(files, state);
+            deployments = deployments.Select(b => routes.Bind(b.Row)).ToArray();
+            nav.Notice = enabled ? "Included in the next sync" : "Excluded from sync · LiteLLM unchanged";
+        });
+    }
 }

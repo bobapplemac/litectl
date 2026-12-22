@@ -17,7 +17,7 @@ Options:
   --version          Show version information
 
 Commands:
-  sync    Refresh metadata and evaluate availability for all managed deployments.
+  sync    Refresh supported deployments except those excluded from sync.
   status  Read local state and cache freshness without contacting the gateway.
   doctor  Run read-only configuration, installation and LiteLLM checks.
   update  Install a signed GitHub release for this architecture.
@@ -27,7 +27,7 @@ Commands:
 
 ```text
 Description:
-  Refresh metadata and evaluate availability for all managed deployments.
+  Refresh supported deployments except those excluded from sync.
 
 Usage:
   litectl sync [options]

@@ -8,7 +8,7 @@ public class DiscoveryTests : Temporary
     private static Manifest Manifest => Files.Providers["openrouter"];
 
     [Fact]
-    public async Task ReadsDoNotAdoptOrLeakAndDistinguishFailures()
+    public async Task DiscoveryIncludesRecognizedRowsWithoutWritesOrSecretLeakage()
     {
         using var gateway = new FakeGateway { DenyListing = true };
         gateway.Add("test");
@@ -23,7 +23,7 @@ public class DiscoveryTests : Temporary
         Assert.Equal(Access.Denied, (await api.Lookup("openrouter", default)).Status);
         var rows = await api.Inventory(default);
         var state = State.Load(Config);
-        Assert.Equal(Ownership.Unmanaged, new Routes(Files, state).Bind(Assert.Single(rows)).Ownership);
+        Assert.Equal(SyncStatus.Included, new Routes(Files, state).Bind(Assert.Single(rows)).Status);
         Assert.Empty(state.Deployments);
         Assert.Empty(Directory.GetFileSystemEntries(Folder));
         Assert.Empty(gateway.Writes);
@@ -94,7 +94,7 @@ public class DiscoveryTests : Temporary
     }
 
     [Fact]
-    public void AuthoritySurvivesRenamingButNeverTransfers()
+    public void SyncHistorySurvivesRenamingButNeverTransfers()
     {
         using var gateway = new FakeGateway();
         var row = gateway.Add("a");
@@ -104,17 +104,39 @@ public class DiscoveryTests : Temporary
         state.Save(Config);
         var saved = State.Load(Config);
         var routes = new Routes(Files, saved);
-        Assert.Equal(Ownership.Managed, routes.Bind(row with { Alias = "Renamed" }).Ownership);
-        Assert.Equal(Ownership.Unmanaged, routes.Bind(row with { Id = "b" }).Ownership);
-        Assert.Equal(Ownership.External, routes.Bind(row with { Model = "other" }).Ownership);
+        Assert.Equal(SyncStatus.Included, routes.Bind(row with { Alias = "Renamed" }).Status);
+        Assert.Equal(SyncStatus.Included, routes.Bind(row with { Id = "b" }).Status);
+        Assert.Null(routes.Bind(row with { Id = "b" }).History);
+        Assert.Equal(SyncStatus.Review, routes.Bind(row with { Model = "other" }).Status);
         gateway.Params("a")["litellm_credential_name"] = "another";
-        Assert.Equal(Ownership.External, routes.Bind(gateway.Get("a")).Ownership);
+        Assert.Equal(SyncStatus.Review, routes.Bind(gateway.Get("a")).Status);
         gateway.Params("a")["litellm_credential_name"] = "openrouter";
         gateway.Info("a")["team_id"] = "team";
-        Assert.Equal(Ownership.External, routes.Bind(gateway.Get("a")).Ownership);
+        Assert.Equal(SyncStatus.Unsupported, routes.Bind(gateway.Get("a")).Status);
         Assert.Empty(State.Load(Config.With("litellm.base_url", "http://localhost:4001")).Deployments);
         File.WriteAllText(Config.StateFile, "{}");
         Assert.Throws<ConfigurationError>(() => State.Load(Config));
+    }
+
+    [Theory]
+    [InlineData("openrouter", "lab/model", "openrouter")]
+    [InlineData("aiml", "lab/model", "aimlapi")]
+    [InlineData(null, "aiml/lab/model", "aimlapi")]
+    [InlineData("custom_openai", "lab/model", null)]
+    [InlineData(null, "custom_openai/lab/model", null)]
+    [InlineData(null, "lab/model", null)]
+    public void DistinctNativeAdaptersWorkWithoutAnAssociatedCredential(string? adapter, string model, string? expected)
+    {
+        using var gateway = new FakeGateway();
+        gateway.Add("a");
+        var parameters = gateway.Params("a");
+        parameters.Remove("api_base");
+        parameters.Remove("litellm_credential_name");
+        parameters["model"] = model;
+        parameters["custom_llm_provider"] = adapter;
+        var binding = new Routes(Files, State.Load(Config)).Bind(gateway.Get("a"));
+        Assert.Equal(expected, binding.Provider?.Id);
+        Assert.Equal(expected != null, binding.Included);
     }
 
     [Fact]

@@ -13,64 +13,80 @@ internal sealed partial class Manager
         var state = State.Load(settings);
         var files = Definitions(settings);
         var routes = new Routes(files, state);
-        var selected = state.Deployments.Where(p => selection == null || selection.Contains(p.Key)).ToArray();
         List<Outcome> results = [];
-        foreach (var missing in selection?.Except(state.Deployments.Keys) ?? [])
-            results.Add(new(missing, "", false, "Deployment is no longer managed."));
-        if (selected.Length == 0) return [.. results];
 
-        IReadOnlyList<Deployment> rows;
-        try { rows = await api.Inventory(token); }
-        catch (Exception error) when (error is ApiError or ConfigurationError)
+        // Live inventory determines eligibility. History is evidence about a route, never an allowlist.
+        var rows = await api.Inventory(token);
+        var visible = rows.ToDictionary(r => r.Id, routes.Bind);
+        var targets = selection ?? visible.Keys.Concat(state.Deployments.Keys)
+            .Concat(state.Pending.Where(p => p.Value.Action is not (ActionKind.CreateKey or ActionKind.UpdateKey))
+                .Select(p => p.Key)).ToHashSet();
+        List<Binding> included = [];
+        foreach (string id in targets)
         {
-            results.AddRange(selected.Select(x => new Outcome(x.Key, x.Value.Provider, false, Problems.Describe(error))));
-            return [.. results];
+            state.Deployments.TryGetValue(id, out var history);
+            if (!visible.TryGetValue(id, out var binding))
+            {
+                Failure(id, history?.Provider ?? "", "Missing or outside inventory visibility. Review in Deployments.", suspend: true);
+                continue;
+            }
+            if (binding.Included) { included.Add(binding); continue; }
+            if (binding.Status == SyncStatus.Review || history != null && binding.Status == SyncStatus.Unsupported)
+                Failure(id, history?.Provider ?? "", binding.Reason, suspend: true);
+            else if (selection != null)
+                Failure(id, binding.Provider?.Id ?? "", binding.Reason);
+            if (history != null && binding.Status == SyncStatus.Paused)
+                state.Deployments[id] = history with { Presence = null };
         }
 
-        // A recent registry may confirm an unchanged name. Its absence must never prevent sync.
         var registry = new BrowseCache(settings, api).Names();
         var names = registry.Data == null || registry.Stale(settings) ? null : new Resolver(registry.Data);
-
-        foreach (var group in selected.GroupBy(pair => pair.Value.Provider))
+        if (names == null && included.Any(b => b.History?.Name == null))
         {
-            var providerId = group.Key;
+            // Don't write the browse cache, including in a dry run. A registry outage never stops metadata sync.
+            try { names = new Resolver(Registry.Parse(await api.Registry(token))); }
+            catch (Exception e) when (e is ApiError or ConfigurationError) { }
+        }
+
+        // Saved decisions can still be checked against provider evidence during a registry outage.
+        names ??= new Resolver(Registry.Empty);
+        foreach (var group in included.GroupBy(b => b.Provider!.Id))
+        {
+            var manifest = Enabled(files, group.Key);
+            var provider = manifest.Definition;
             CatalogRead read;
             try
             {
-                var manifest = Enabled(files, providerId);
-                var provider = manifest.Definition;
-                if (!provider.Sync.Enabled || state.For(provider).Disconnected)
-                    throw new ConfigurationError("Reconciliation suspended for this provider.");
-                var scope = api.CatalogScope(manifest);
                 if (!(provider.Sync.AutoDisableMissingModels ?? settings.AutoDisable))
-                    foreach (var (id, owner) in group) state.Deployments[id] = owner with { Presence = null };
-                var snapshot = await api.Catalog(provider, token);
-                read = CatalogRead.Evaluate(manifest, scope, snapshot, state);
+                    foreach (var b in group)
+                        if (b.History != null) state.Deployments[b.Row.Id] = b.History with { Presence = null };
+                var scope = api.CatalogScope(manifest);
+                read = CatalogRead.Evaluate(manifest, scope, await api.Catalog(provider, token), state);
             }
             catch (Exception e) when (e is ConfigurationError or ApiError)
             {
-                foreach (var (id, _) in group) Failure(id, providerId, e);
+                foreach (var b in group) Failure(b.Row.Id, group.Key, Problems.Describe(e));
                 continue;
             }
-            foreach (var (id, _) in group)
+            foreach (var binding in group)
             {
                 token.ThrowIfCancellationRequested();
+                var row = binding.Row;
                 try
                 {
-                    var row = rows.SingleOrDefault(r => r.Id == id);
-                    if (row == null)
-                        throw Suspend(id, "Deployment missing or outside inventory visibility. Review ownership.");
-                    var binding = routes.Bind(row);
-                    if (binding.Ownership != Ownership.Managed) throw Suspend(id, binding.Reason);
-                    var owner = binding.Owner!;
-                    if (binding.Lookup(read.Catalog) != owner.Route && read.Catalog.ObservedIds.Contains(row.Model))
-                        throw Suspend(id, "Upstream identity is now ambiguous.");
-                    var result = await Reconcile(row, owner, read);
-                    results.Add(result);
+                    var route = binding.Lookup(read.Catalog);
+                    if (binding.History != null && binding.History.Route != route && read.Catalog.ObservedIds.Contains(row.Model))
+                    {
+                        Failure(row.Id, group.Key, "Upstream identity is now ambiguous.", suspend: true);
+                        continue;
+                    }
+                    var history = binding.History ?? new SyncRecord(provider.Id, route, row.Credential,
+                        Routes.Fingerprint(row), null, DateTimeOffset.UtcNow);
+                    results.Add(await Reconcile(row, history, read));
                 }
                 catch (Exception e) when (e is ConfigurationError or ApiError)
                 {
-                    Failure(id, providerId, e);
+                    Failure(row.Id, group.Key, Problems.Describe(e));
                 }
             }
         }
@@ -78,68 +94,77 @@ internal sealed partial class Manager
         if (!dryRun) state.Save(settings);
         return [.. results];
 
-        ConfigurationError Suspend(string id, string reason)
+        void Failure(string id, string providerId, string message, bool suspend = false)
         {
-            if (!state.Pending.ContainsKey(id))
-                state.Deployments[id] = state.Deployments[id] with { Review = reason, Presence = null };
-            return new ConfigurationError(reason);
-        }
-
-        void Failure(string id, string providerId, Exception e)
-        {
-            var message = Problems.Describe(e);
             results.Add(new(id, providerId, false, message));
-            state.Deployments[id] = state.Deployments[id] with { Status = message };
+            if (!state.Pending.ContainsKey(id) && state.Deployments.TryGetValue(id, out var history))
+                state.Deployments[id] = suspend ? history with { Status = message, Review = message, Presence = null }
+                    : history with { Status = message };
         }
 
-        async Task<Outcome> Reconcile(Deployment row, Managed original, CatalogRead read)
+        async Task<Outcome> Reconcile(Deployment row, SyncRecord original, CatalogRead read)
         {
             var availability = read.Check(original, row, settings);
             var provider = read.Manifest.Definition;
             var model = read.Catalog.Exact(original.Route);
             if (model != null) model = await api.Details(provider, model, token);
-            var changes = Changes.Build(row, original.Name, model);
-            Offering? promotion = null;
-            if (names != null && model != null)
+
+            // A previously accepted title remains authoritative. On discovery, take only a definite match.
+            var title = original.Name;
+            var candidate = model == null ? null : names.Resolve(provider, model);
+            // A selectable suffix can establish a title, never limits, prices or absence.
+            if (model == null && title == null && provider.Variants?.Any(v =>
+                v.Selectable && original.Route.EndsWith(v.Suffix, StringComparison.Ordinal)) == true)
+                candidate = names.List(provider, read.Catalog).FirstOrDefault(o => o.Synthetic && o.Route == original.Route);
+            var known = candidate == null ? null : state.Apply(candidate);
+            bool review = known?.Suggested != null;
+            if (known is { ConfirmIdentity: false } && ModelName.Valid(known.Name.Id, known.Name.Title))
             {
-                var candidate = names.Resolve(provider, model);
-                var known = state.Apply(candidate);
-                if (known.Suggested != null)
-                    changes = changes with { Notes = [.. changes.Notes, "Identity changed. Review in Settings. Public name preserved."] };
-                else if (original.Name.Provisional && !candidate.Name.Provisional &&
-                    (original.Name with { Provisional = false }) == candidate.Name)
-                    promotion = candidate;
+                if (title == null || title.Id == known.Name.Id && title.Title == known.Name.Title) title = known.Name;
+                else review = true;
             }
+            var changes = Changes.Build(row, title, model);
+            if (review || title == null)
+                changes = changes with { Notes = [.. changes.Notes, review
+                    ? "Identity changed. Review the name in Deployments. Public alias preserved."
+                    : "No confirmed title. Existing name and alias preserved."] };
+
             bool patch = changes.Delta.Length > 0;
             string action = availability.ShouldBlock ? (patch ? "update and disable" : "disable") : patch ? "update" : "unchanged";
             string status = action + " · " + availability.Message;
             var projection = new Outcome(row.Id, original.Provider, true, status, changes.Delta, changes.Notes,
-                availability.Owner.Presence?.Absences ?? 0, row.Alias);
+                availability.History.Presence?.Absences ?? 0, row.Alias)
+            {
+                PreviewKey = Disk.Hash(JsonSerializer.Serialize(new
+                {
+                    original.Fingerprint, original.Route, read.Scope, row.Blocked,
+                    Siblings = availability.ShouldBlock
+                        ? Routes.Siblings(rows, row).OrderBy(r => r.Id, StringComparer.Ordinal)
+                            .Select(r => new { r.Id, Hash = Routes.Sibling(r) }).ToArray()
+                        : null
+                }))
+            };
             if (dryRun) return projection;
-            if (approved != null && !approved.Any(a => a.Target == row.Id && JsonSerializer.Serialize(a) == JsonSerializer.Serialize(projection)))
+            if (approved != null && !approved.Any(a => a.Target == row.Id && a.PreviewKey == projection.PreviewKey
+                && JsonSerializer.Serialize(a) == JsonSerializer.Serialize(projection)))
                 throw new ConfigurationError(Changed);
 
-            var owner = availability.Owner with { Status = status, LastVerified = DateTimeOffset.UtcNow };
-            if (promotion != null)
-            {
-                state.Decisions[promotion.Key] = new(promotion.Name, promotion.Name, State.Evidence(promotion));
-                owner = owner with { Name = promotion.Name };
-            }
+            var history = availability.History with { Name = title, Status = status, LastVerified = DateTimeOffset.UtcNow };
             if (patch)
             {
-                var update = new Plan(new(ActionKind.Sync, row.Id), row, owner, row.Alias, changes, [], read.Scope);
+                var update = new Plan(new(ActionKind.Sync, row.Id), row, history, row.Alias, changes, [], read.Scope);
                 await Write(state, update, token);
             }
             if (availability.ShouldBlock)
             {
-                var siblings = rows.Where(r => r.Id != row.Id && r.Alias.Equals(row.Alias, StringComparison.OrdinalIgnoreCase)).ToArray();
                 var current = patch ? await api.Read(row.Id, token) : row;
                 if (current.Blocked != false || current.Alias != row.Alias || Routes.Fingerprint(current) != original.Fingerprint)
                     throw new ConfigurationError("Block skipped. Target changed since inspection.");
-                var disable = new Plan(new(ActionKind.AutoDisable, row.Id), current, owner, row.Alias, Changes.None, siblings, read.Scope);
+                var disable = new Plan(new(ActionKind.AutoDisable, row.Id), current, history, row.Alias,
+                    Changes.None, Routes.Siblings(rows, row), read.Scope);
                 await Write(state, disable, token);
             }
-            else if (!patch) state.Deployments[row.Id] = owner;
+            else if (!patch) state.Deployments[row.Id] = history;
             return projection;
         }
     }

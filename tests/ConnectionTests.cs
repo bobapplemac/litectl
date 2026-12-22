@@ -9,7 +9,7 @@ public class ConnectionTests : ManagerTests
     public async Task CreateAssociateDisconnectAndExplicitReconnect()
     {
         var original = Gateway.Add("old");
-        await Act(new(ActionKind.Adopt, "old"));
+        await Act(new(ActionKind.Rename, "old"));
         var plan = await Manager.Connection(Id, Other, ConnectionAction.Create, default);
         Assert.True(Assert.Single(await Manager.Connect(plan, "synthetic-provider-value", default)).Success);
         Assert.DoesNotContain("synthetic-provider-value", File.ReadAllText(Config.StateFile));
@@ -24,7 +24,8 @@ public class ConnectionTests : ManagerTests
         Gateway.Calls.Clear();
         Assert.All(await Manager.Connect(disconnect, null, default), item => Assert.True(item.Success));
         Assert.Empty(Gateway.Writes);
-        Assert.Empty(State.Load(Config).Deployments);
+        Assert.Equal(SyncStatus.Paused, Bind("old").Status);
+        Assert.Empty(await Manager.Sync(false, null, default));
         Assert.True(State.Load(Config).Associations[Id].Disconnected);
         Assert.Contains(Other, Gateway.Credentials);
         await Api.Discover([Id, Other], default);
@@ -32,7 +33,7 @@ public class ConnectionTests : ManagerTests
         var reconnect = await Manager.Connection(Id, Other, ConnectionAction.Associate, default);
         await Manager.Connect(reconnect, null, default);
         Assert.False(State.Load(Config).Associations[Id].Disconnected);
-        Assert.Empty(State.Load(Config).Deployments);
+        Assert.True(Bind("old").Included);
         Assert.Empty(Gateway.Writes);
     }
 
@@ -57,16 +58,17 @@ public class ConnectionTests : ManagerTests
     public async Task IncompleteDisconnectDoesNotMarkDisconnected()
     {
         Gateway.Add("a");
-        await Act(new(ActionKind.Adopt, "a"));
+        await Act(new(ActionKind.Rename, "a"));
         Gateway.Add("b", "b", FakeGateway.Unrelated);
-        await Act(new(ActionKind.Adopt, "b"));
+        await Act(new(ActionKind.Rename, "b"));
         Gateway.Rows.Remove("a");
         var plan = await Manager.Connection(Id, Id, ConnectionAction.Disconnect, default);
         var results = await Manager.Connect(plan, null, default);
         Assert.Contains(results, r => !r.Success && r.Target == "a");
         Assert.Contains(results, r => r.Success && r.Target == "b");
         var state = State.Load(Config);
-        Assert.Equal("a", Assert.Single(state.Deployments).Key);
+        Assert.Equal(2, state.Deployments.Count);
+        Assert.True(Bind("b").Included);
         Assert.Empty(state.Associations);
     }
 

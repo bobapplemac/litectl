@@ -64,7 +64,7 @@ internal static class Program
             });
             root.Subcommands.Add(cmd);
         }
-        Command("sync", "Refresh metadata and evaluate availability for all managed deployments.");
+        Command("sync", "Refresh supported deployments except those excluded from sync.");
         Command("status", "Read local state and cache freshness without contacting the gateway.");
         Command("doctor", "Run read-only configuration, installation and LiteLLM checks.");
 

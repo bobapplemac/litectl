@@ -2,10 +2,12 @@ using System.Text.Json;
 
 namespace Litectl;
 
-internal enum Ownership { External, Unmanaged, Managed }
+internal enum SyncStatus { Included, Excluded, Unsupported, Paused, Review }
 
-internal sealed record Binding(Deployment Row, ProviderDefinition? Provider, Ownership Ownership, string Reason, Managed? Owner = null)
+internal sealed record Binding(Deployment Row, ProviderDefinition? Provider, SyncStatus Status, string Reason, SyncRecord? History = null)
 {
+    public bool Included => Status == SyncStatus.Included;
+    public bool CanToggle => Status is SyncStatus.Included or SyncStatus.Excluded;
     public string Lookup(CatalogSnapshot catalog)
     {
         var model = Row.Model;
@@ -25,21 +27,42 @@ internal sealed class Routes(ProviderFiles files, State state)
         row.Model, row.Credential, row.Adapter, ApiBase = Base(row.ApiBase)
     }));
 
-    public static string Sibling(Deployment row) =>
+    public static Deployment[] Siblings(IEnumerable<Deployment> inventory, Deployment row)
+    {
+        string? team = Deployment.Text(row.Info, "team_id");
+        string? publicName = Deployment.Text(row.Info, "team_public_model_name");
+        return inventory.Where(other => other.Id != row.Id &&
+            (other.Alias.Equals(row.Alias, StringComparison.OrdinalIgnoreCase) ||
+             team != null && team == Deployment.Text(other.Info, "team_id") && publicName != null
+                && publicName.Equals(Deployment.Text(other.Info, "team_public_model_name"), StringComparison.OrdinalIgnoreCase))).ToArray();
+    }
+
+    // Interrupted beta 1 writes stored a smaller fingerprint. Use it only for those journals.
+    public static string LegacySibling(Deployment row) =>
         Disk.Hash(JsonSerializer.Serialize(new { row.Alias, row.Blocked, row.CanWrite, Route = Fingerprint(row) }));
+
+    public static string Sibling(Deployment row) =>
+        Disk.Hash(JsonSerializer.Serialize(new
+        {
+            row.Alias, row.Blocked, row.CanWrite, row.CanRemove, Route = Fingerprint(row),
+            Team = Deployment.Text(row.Info, "team_id"), TeamAlias = Deployment.Text(row.Info, "team_public_model_name")
+        }));
 
     public static bool Matches(Deployment row, ProviderDefinition provider, string route) =>
         row.Model == route || row.Model == provider.LiteLlm.Adapter + "/" + route;
 
     public Binding Bind(Deployment row)
     {
-        state.Deployments.TryGetValue(row.Id, out var owner);
-        Binding External(string why, ProviderDefinition? provider = null) => new(row, provider, Ownership.External, why, owner);
-        if (owner?.Review != null) return External(owner.Review);
-        if (!row.CanWrite) return External("Only global database deployments are supported.");
-        if (owner != null && owner.Fingerprint != Fingerprint(row)) return External("Routing identity changed. Review ownership.");
-        if (row.ApiBase != null && Base(row.ApiBase) == "invalid") return External("Unsupported API base.");
-        if (row.Credential != null && !NamedCredential.Valid(row.Credential)) return External("Unsupported credential name.");
+        state.Deployments.TryGetValue(row.Id, out var history);
+        Binding Skip(string why, ProviderDefinition? provider = null, SyncStatus status = SyncStatus.Unsupported) =>
+            new(row, provider, status, why, history);
+        if (state.Pending.ContainsKey(row.Id)) return Skip("A previous write needs review.", status: SyncStatus.Review);
+        if (history?.Review != null) return Skip(history.Review, status: SyncStatus.Review);
+        if (!row.CanWrite) return Skip("Only global database deployments support sync.");
+        if (history != null && history.Fingerprint != Fingerprint(row))
+            return Skip("Route or credential changed. Review before syncing.", status: SyncStatus.Review);
+        if (row.ApiBase != null && Base(row.ApiBase) == "invalid") return Skip("Unsupported API base.");
+        if (row.Credential != null && !NamedCredential.Valid(row.Credential)) return Skip("Unsupported credential name.");
 
         var providers = files.Providers.Values.Select(p => p.Definition).ToArray();
         var candidates = providers.ToHashSet();
@@ -49,7 +72,12 @@ internal sealed class Routes(ProviderFiles files, State state)
             candidates.IntersectWith(matches);
             evidence = true;
         }
-        if (owner != null) Narrow(providers.Where(p => p.Id == owner.Provider));
+        if (history != null)
+        {
+            if (!files.Providers.ContainsKey(history.Provider))
+                return Skip("Provider definition unavailable.", status: SyncStatus.Paused);
+            Narrow(providers.Where(p => p.Id == history.Provider));
+        }
         if (row.Provider != null) Narrow(providers.Where(p => p.Id == row.Provider));
         if (row.Credential != null)
         {
@@ -63,19 +91,28 @@ internal sealed class Routes(ProviderFiles files, State state)
             Narrow(providers.Where(p => Base(p.LiteLlm.ApiBase) == Base(row.ApiBase) && Adapter(p)));
         else if (evidence)
             Narrow(providers.Where(Adapter));
-        else if (row.Credential == null)
-            Narrow(providers.Where(p => p.Id == p.LiteLlm.Adapter && Adapter(p)
-                && row.Model.StartsWith(p.LiteLlm.Adapter + "/", StringComparison.Ordinal)));
-        if (!evidence || candidates.Count != 1)
-            return External("Unknown, conflicting or ambiguous routing evidence.");
+        else
+        {
+            // A native adapter can be explicit on a bare route or embedded in a prefixed one.
+            // Generic OpenAI-compatible adapters always need other evidence.
+            Narrow(providers.Where(p => Adapter(p) && p.LiteLlm.Adapter is not ("custom_openai" or "openai")
+                && (p.Id == p.LiteLlm.Adapter || p.LiteLlm.ModelTemplate == p.LiteLlm.Adapter + "/{modelId}")));
+        }
+        if (candidates.Count != 1)
+            return Skip("Unknown, conflicting or ambiguous routing evidence.");
 
         var provider = candidates.Single();
-        if (!provider.Enabled) return External("Provider disabled.", provider);
-        if (state.Pending.ContainsKey(row.Id)) return External("A previous operation needs review.", provider);
-        if (state.For(provider).Disconnected) return External("Provider disconnected.", provider);
-        if (owner == null) return new(row, provider, Ownership.Unmanaged, "Recognized. Adoption required.");
-        if (!Matches(row, provider, owner.Route)) return External("Route or adapter changed.", provider);
-        return new(row, provider, Ownership.Managed, "Verified local ownership.", owner);
+        if (!provider.Enabled || !provider.Sync.Enabled) return Skip("Provider sync disabled.", provider, SyncStatus.Paused);
+        if (state.For(provider).Disconnected) return Skip("Provider disconnected.", provider, SyncStatus.Paused);
+        if (state.Exclusions.TryGetValue(row.Id, out var excluded))
+        {
+            string reason = excluded.Fingerprint == Fingerprint(row) ? "Excluded locally. No automatic changes."
+                : "Route changed since exclusion. Check this route before including it.";
+            return Skip(reason, provider, SyncStatus.Excluded);
+        }
+        if (history != null && !Matches(row, provider, history.Route))
+            return Skip("Route or adapter changed.", provider, SyncStatus.Review);
+        return new(row, provider, SyncStatus.Included, "Supported provider. Sync applies known metadata.", history);
     }
 
     public Binding[] Equivalents(IEnumerable<Deployment> rows, Offering offer, CatalogSnapshot catalog)

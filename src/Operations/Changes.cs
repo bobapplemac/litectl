@@ -15,12 +15,10 @@ internal sealed record Changes(Dictionary<string, JsonElement> Desired, FieldCha
     public static JsonElement Current(Deployment row, string field) =>
         Value(Metadata.BasePricing.Contains(field) ? row.Parameters : row.Info, field);
 
-    public static Changes Build(Deployment? row, ModelName name, CatalogModel? exact)
+    public static Changes Build(Deployment? row, ModelName? name, CatalogModel? exact)
     {
-        var desired = new Dictionary<string, JsonElement>
-        {
-            [Metadata.DisplayNameField] = JsonSerializer.SerializeToElement(name.Title)
-        };
+        var desired = new Dictionary<string, JsonElement>();
+        if (name != null) desired[Metadata.DisplayNameField] = JsonSerializer.SerializeToElement(name.Title);
         var notes = exact?.Warnings.ToList() ?? ["No exact published metadata. Limits and prices stay unchanged."];
         if (exact != null)
         {
@@ -88,7 +86,7 @@ internal sealed record Changes(Dictionary<string, JsonElement> Desired, FieldCha
     public static bool Same(Deployment before, Deployment current) =>
         before.Id == current.Id && before.Alias == current.Alias && before.CanWrite == current.CanWrite
         && JsonElement.DeepEquals(before.Parameters, current.Parameters)
-        && Metadata.Fields.Keys.Concat([AssociationKey, "team_id", "team_public_model_name", "member_auto_router",
+        && Metadata.Fields.Keys.Concat([AssociationKey, "db_model", "team_id", "team_public_model_name", "member_auto_router",
             "blocked", "access_groups", "access_via_team_ids", "direct_access", "model_access_group", "pricing_overrides"])
             .All(field => Equal(Value(before.Info, field), Value(current.Info, field), field));
 
