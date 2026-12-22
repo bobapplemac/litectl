@@ -1,6 +1,6 @@
 # Building and releasing litectl
 
-Use Linux, Git and the .NET 10 SDK. Run `make` or `make help` to list the available targets. Ordinary builds and tests require no gateway credentials or Docker. Restore downloads the pinned packages. After restore the test and reference commands work offline.
+Use Linux, Git and the .NET 10 SDK. Run `make` to build the solution and `make help` to list the available targets. Ordinary builds and tests require no gateway credentials or Docker. Restore downloads the pinned packages. After restore the test and reference commands work offline.
 
 ```sh
 dotnet restore Litectl.slnx

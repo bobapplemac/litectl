@@ -20,7 +20,7 @@ jobs:
         with:
           dotnet-version: 10.0.x
       - run: make help
-      - run: dotnet restore Litectl.slnx
+      - run: make
       - run: dotnet test Litectl.slnx --no-restore
       - run: make docs-check
       - run: python3 tests/terminal_smoke.py src/bin/Debug/net10.0/litectl

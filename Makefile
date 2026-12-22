@@ -1,11 +1,11 @@
 DOCS = dotnet test tests/Litectl.Tests.csproj --no-restore --filter FullyQualifiedName=Litectl.Tests.ReferenceTests.ReferenceFiles
-.DEFAULT_GOAL := help
+.DEFAULT_GOAL := build
 .PHONY: help build test docs docs-check publish
 
 help:
 	@printf '%s\n' 'Usage: make [target]' '' \
-	  '  help        Show this list (default)' \
-	  '  build       Restore dependencies and build the solution' \
+	  '  help        Show this list' \
+	  '  build       Restore dependencies and build the solution (default)' \
 	  '  test        Build and run the offline test suite' \
 	  '  docs        Regenerate references and examples after restore' \
 	  '  docs-check  Check generated files without rewriting them after restore' \
