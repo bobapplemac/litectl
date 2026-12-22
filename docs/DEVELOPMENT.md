@@ -57,6 +57,8 @@ Release assets are `litectl-linux-x64`, `litectl-linux-arm64`, `SHA256SUMS` and 
 
 ## Bootstrap after publication
 
+Debian 13 users can install the prerequisites with `sudo apt install bash curl ca-certificates python3 openssl coreutils util-linux sudo libicu76 libstdc++6 zlib1g`.
+
 The bootstrap depends on Bash, curl, Python 3 for release listing, OpenSSL, coreutils, util-linux and sudo for protected placement. Inspect `install.sh` and verify its pin against a trusted copy first. Running a script from a moving branch trusts that branch and GitHub transport. A checksum signature covers the release artifacts only. Use the following steps to inspect the script before running it.
 
 ```sh
@@ -74,3 +76,5 @@ Start as the intended runtime account. A root operator can specify `--user USER`
 Run `tests/prepare-installation.sh /path/to/new-directory` from a committed checkout. It exports HEAD, signs local positive and negative test bundles under a disposable key in a temporary copy, and discards the private key. It needs the .NET runtime packs for both Linux architectures. Never use these bundles for publication.
 
 Use **only a disposable Linux guest** with a fresh filesystem, a non-root `review` account and the installation prerequisites. Mount or copy the output subdirectory for the guest architecture (`x64` or `arm64`) to `/bundle`. Run `bash /bundle/scenario` as root in that guest. This runs [the installation smoke test](../tests/installation-smoke.sh) against the guest's actual `/opt` and `/usr/local/bin`. It checks invalid signatures, failed first installs and retries, permission boundaries, an upgrade, reinstall, downgrade refusal, post-activation rollback and preserved data. Discard the guest and bundles after testing. See [the compatibility report](COMPATIBILITY.md) for the environments tested.
+
+After publishing a stable release, run the **Check public installer** workflow on main. It downloads the public script and compares it with the checked-out installer before running it on fresh GitHub-hosted x64 and ARM64 runners. It checks the runtime account, installed revision and updater. This manual workflow never publishes a release.

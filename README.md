@@ -2,17 +2,22 @@
 
 A keyboard-first console for LiteLLM. Find one model, compare providers, register the route you want and keep its advertised metadata current.
 
-## Run from source
+## Quick start
 
-On Linux with the .NET 10 SDK, run from the checkout.
+On **Linux x64 or ARM64** with glibc, run as the user who will manage LiteLLM. The installer uses sudo for the protected installation step.
 
 ```sh
-dotnet run --project src/Litectl.csproj
+curl -fsSL https://raw.githubusercontent.com/bobapplemac/litectl/main/install.sh | bash
+litectl
 ```
 
-A self-contained review binary needs no SDK. Put it in its own writable directory and run `./litectl` as your normal user. Choose **Browse public catalogs** to try the console without a gateway. Search for `Qwen4 35` or a provider's exact model ID. Use **Work offline** to browse an existing cache.
+Choose **Browse public catalogs** to explore without a key, or **Connect to LiteLLM** to configure your gateway. Opening the console never starts a sync.
 
-Development builds report `dev`. See [distribution](docs/DEVELOPMENT.md#distribution) for release instructions.
+To install the latest stable release later, run `litectl update`. Use `litectl update --check` to check without installing.
+
+The installer verifies signed release checksums and installs under `/opt/litectl` with a link in `/usr/local/bin`. Piping to Bash trusts the current script on GitHub’s `main` branch. [Inspect the script first](docs/DEVELOPMENT.md#bootstrap-after-publication) or [review the release assets](https://github.com/bobapplemac/litectl/releases/latest).
+
+You’ll need Bash, curl, Python 3, OpenSSL, coreutils, util-linux, sudo and [native runtime libraries](docs/DEVELOPMENT.md#standalone-development-builds). The .NET SDK is only needed to [build from source](docs/DEVELOPMENT.md).
 
 ## What it manages
 

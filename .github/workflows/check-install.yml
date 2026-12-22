@@ -1,0 +1,32 @@
+name: Check public installer
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  install:
+    if: github.ref == 'refs/heads/main'
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify bootstrap and published binary
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL https://raw.githubusercontent.com/bobapplemac/litectl/main/install.sh -o "$RUNNER_TEMP/bootstrap"
+          cmp install.sh "$RUNNER_TEMP/bootstrap"
+          bash "$RUNNER_TEMP/bootstrap"
+          test "$(readlink -f "$(command -v litectl)")" = /opt/litectl/litectl
+          test "$(stat -Lc %a:%u /opt/litectl/settings.toml)" = "600:$(id -u)"
+          test "$(stat -c %a:%u /opt/litectl/litectl)" = "755:0"
+          revision=$(litectl --version)
+          echo "$(uname -m) $revision"
+          [[ $revision =~ ^r[1-9][0-9]*$ ]]
+          litectl status
+          litectl update --check | grep -F "Current $revision · no update required."
