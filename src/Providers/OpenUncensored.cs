@@ -12,7 +12,7 @@ internal static class OpenUncensored
         return Deployment.Boolean(data, "available") switch
         {
             false when configured.All(p => Deployment.Text(p, "status") == "offline") => false,
-            true when configured.Any(p => Deployment.Text(p, "status") is "online" or "degraded") => true,
+            true when configured.Any(p => Deployment.Text(p, "status") == "online") => true,
             _ => null
         };
     }

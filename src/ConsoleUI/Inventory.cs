@@ -162,6 +162,10 @@ internal sealed partial class Tui
         string status = row.Blocked switch { true => "Disabled", false => "Enabled", _ => "Availability unknown" };
         var info = new List<string> { $"{status} · {(binding.Included ? "Included in sync" : binding.Status)}" };
         if (!binding.Included) info.Add(binding.Reason);
+        else if (row.Blocked == true && binding.History?.OutageBlockedAt != null)
+            info.Add((binding.Provider!.Sync.AutoDisableMissingModels ?? settings.AutoDisable)
+                ? "Outage · sync will enable on recovery. Choose Manage model → Keep disabled to opt out."
+                : "Outage · automatic recovery is off.");
         if (binding.History?.Presence?.Absences > 0) info.Add($"Missing confirmations   {binding.History.Presence.Absences}");
         if (!row.CanRemove) info.Add("Read-only · remove at the configuration source.");
         info.Add("Upstream    " + row.Model);
@@ -179,9 +183,29 @@ internal sealed partial class Tui
         if (b.CanToggle && b.Row.Blocked is bool blocked)
             yield return new("block", blocked ? "Enable" : "Disable", () =>
                 Preview(new(blocked ? ActionKind.Enable : ActionKind.Disable, id)));
+        if (b.Included && b.Row.Blocked == true && b.History?.OutageBlockedAt != null)
+            yield return new("keep", "Keep disabled", () => nav.Confirm("Keep disabled?",
+                [b.Row.Alias, "This model will stay disabled after recovery until you enable it manually."],
+                "Keep disabled", () => KeepDisabled(b)));
         if (b.Provider is { } p) yield return new("provider", "Open provider", () => Provider(p.Id));
         if (b.Row.CanRemove && !state.Pending.ContainsKey(id))
             yield return new("remove", "Remove model", () => Preview(new(ActionKind.Remove, id)));
+    }
+
+    private void KeepDisabled(Binding binding)
+    {
+        var manager = Management();
+        Run("Checking outage block", async ct =>
+        {
+            await manager.KeepDisabled(binding, ct);
+            return true;
+        }, _ =>
+        {
+            Reload();
+            var routes = new Routes(files, state);
+            deployments = deployments.Select(b => routes.Bind(b.Row)).ToArray();
+            nav.Notice = "Kept disabled · enable manually";
+        });
     }
 
     private void ToggleSync(Binding binding)

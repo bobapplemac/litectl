@@ -38,6 +38,12 @@ internal sealed partial class Manager
                 Failure(id, history?.Provider ?? "", "Missing or outside inventory visibility. Review in Models.", suspend: true);
                 continue;
             }
+            // Observing a manual enable ends ownership even if the catalog subsequently fails.
+            if (binding.Row.Blocked == false && history?.OutageBlockedAt != null && !state.Pending.ContainsKey(id))
+            {
+                state.Deployments[id] = history = history with { AutoBlocked = false, OutageBlockedAt = null, Presence = null };
+                binding = binding with { History = history };
+            }
             if (binding.Included) { included.Add(binding); continue; }
             if (binding.Status == SyncStatus.Review || history != null && binding.Status == SyncStatus.Unsupported)
                 Failure(id, history?.Provider ?? "", binding.Reason, suspend: true);
@@ -153,7 +159,7 @@ internal sealed partial class Manager
             var (row, original, read, model, title, review) = target;
             var availability = read.Check(original, row, settings, model);
             var display = title == null ? null : titles.Format(title.Title, read.Manifest.Definition);
-            var changes = availability.ShouldRemove || availability.ShouldBlock ? Changes.None : Changes.Build(row, display, model, settings.ExposeTemperature);
+            var changes = availability.ShouldRemove || availability.ChangesBlock ? Changes.None : Changes.Build(row, display, model, settings.ExposeTemperature);
             if (!availability.ShouldRemove && (review || title == null))
                 changes = changes with { Notes = [.. changes.Notes, review
                     ? "Identity changed. Review the name in Models. Public alias preserved."
@@ -161,7 +167,7 @@ internal sealed partial class Manager
 
             bool patch = changes.Delta.Length > 0;
             string action = availability.ShouldRemove ? "remove permanently" : availability.ShouldBlock ? "disable"
-                : patch ? "update" : "unchanged";
+                : availability.ChangesBlock ? "enable" : patch ? "update" : "unchanged";
             string status = action + " · " + availability.Message;
             var projection = new Outcome(row.Id, original.Provider, true, status, changes.Delta, changes.Notes,
                 availability.History.Presence?.Absences ?? 0, row.Alias)
@@ -172,7 +178,8 @@ internal sealed partial class Manager
                 PreviewKey = Disk.Hash(JsonSerializer.Serialize(new
                 {
                     original.Fingerprint, original.Route, read.Scope, row.Blocked,
-                    Siblings = availability.ShouldBlock || availability.ShouldRemove
+                    original.OutageBlockedAt,
+                    Siblings = availability.ChangesBlock || availability.ShouldRemove
                         ? Routes.Siblings(rows, row).OrderBy(r => r.Id, StringComparer.Ordinal)
                             .Select(r => new { r.Id, Hash = Routes.Sibling(r) }).ToArray()
                         : null
@@ -197,11 +204,11 @@ internal sealed partial class Manager
                 var update = new Plan(new(ActionKind.Sync, row.Id), row, history, row.Alias, changes, [], read.Scope);
                 await Write(state, update, token);
             }
-            else if (availability.ShouldBlock)
+            else if (availability.ChangesBlock)
             {
-                var disable = new Plan(new(ActionKind.AutoDisable, row.Id), row, history, row.Alias,
+                var transition = new Plan(new(availability.OutageAction ?? ActionKind.AutoDisable, row.Id), row, history, row.Alias,
                     Changes.None, Routes.Siblings(rows, row), read.Scope);
-                await Write(state, disable, token);
+                await Write(state, transition, token);
             }
             else state.Deployments[row.Id] = history;
             return projection;

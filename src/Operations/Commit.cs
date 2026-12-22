@@ -50,6 +50,23 @@ internal sealed partial class Manager
         state.Save(settings);
     }
 
+    public async Task KeepDisabled(Binding expected, CancellationToken token)
+    {
+        using var file = await Disk.Acquire(settings.Data, token);
+        settings.CheckCurrent();
+        var state = State.Load(settings);
+        var live = await api.Read(expected.Row.Id, token);
+        var current = new Routes(Definitions(settings), state).Bind(live);
+        if (!current.Included || live.Blocked != true || current.History?.OutageBlockedAt == null
+            || current.History != expected.History || !Changes.Same(expected.Row, live))
+            throw new ConfigurationError(Changed);
+        state.Deployments[live.Id] = current.History with
+        {
+            AutoBlocked = false, OutageBlockedAt = null, Status = "Kept disabled manually"
+        };
+        state.Save(settings);
+    }
+
     private async Task Write(State state, Plan plan, CancellationToken token, bool retirement = false)
     {
         var id = plan.Id;
@@ -58,7 +75,8 @@ internal sealed partial class Manager
         var path = plan.Kind == ActionKind.Path;
         var remove = plan.Kind == ActionKind.Remove;
         var providerChange = plan.Kind is ActionKind.PauseModel or ActionKind.ResumeModel;
-        var block = providerChange || plan.Kind is ActionKind.Enable or ActionKind.Disable or ActionKind.AutoDisable;
+        var block = providerChange || plan.Kind is ActionKind.Enable or ActionKind.Disable or ActionKind.AutoDisable
+            or ActionKind.OutageDisable or ActionKind.OutageRecover;
         if (state.Pending.ContainsKey(id)) throw new ConfigurationError("Review the pending write before continuing.");
 
         settings.CheckCurrent();
@@ -108,6 +126,10 @@ internal sealed partial class Manager
             else
             {
                 var bound = providerChange ? routes.BindForPause(current) : routes.Bind(current);
+                if (plan.Kind == ActionKind.OutageRecover &&
+                    (current.Blocked != true || bound.History?.OutageBlockedAt == null
+                     || bound.History.OutageBlockedAt != history?.OutageBlockedAt || state.ProviderBlocks.ContainsKey(id)))
+                    throw new ConfigurationError(Changed);
                 var manualBlock = providerChange || plan.Kind is ActionKind.Enable or ActionKind.Disable;
                 if (bound.Provider?.Id != plan.Provider || !(manualBlock ? bound.CanToggle : bound.Included))
                     throw new ConfigurationError(Changed);
@@ -191,9 +213,12 @@ internal sealed partial class Manager
         else if (pending.History is { } history)
         {
             if (history.Since == default) history = history with { Since = pending.Started };
-            if (pending.Action == ActionKind.Enable) history = history with { Presence = null, AutoBlocked = false, Status = "Enabled manually" };
-            if (pending.Action == ActionKind.Disable) history = history with { AutoBlocked = false, Status = "Disabled manually" };
-            if (pending.Action == ActionKind.AutoDisable) history = history with { AutoBlocked = true };
+            if (pending.Action == ActionKind.Enable) history = history with { Presence = null, AutoBlocked = false, OutageBlockedAt = null, Status = "Enabled manually" };
+            if (pending.Action == ActionKind.Disable) history = history with { AutoBlocked = false, OutageBlockedAt = null, Status = "Disabled manually" };
+            if (pending.Action is ActionKind.AutoDisable or ActionKind.OutageDisable)
+                history = history with { AutoBlocked = true, OutageBlockedAt = pending.Action == ActionKind.OutageDisable ? pending.Started : null };
+            if (pending.Action == ActionKind.OutageRecover)
+                history = history with { Presence = null, AutoBlocked = false, OutageBlockedAt = null, Status = "Enabled after outage" };
             if (pending.Decision != null) state.Decisions[Registry.Key(history.Provider, history.Route)] = pending.Decision;
             state.Deployments[pending.Target] = history;
         }

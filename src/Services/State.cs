@@ -21,13 +21,14 @@ internal sealed record Exclusion(string Fingerprint, string? Provider);
 
 internal sealed record SyncRecord(string Provider, string Route, string? Credential, string Fingerprint,
     ModelName? Name, DateTimeOffset Since, Presence? Presence = null, DateTimeOffset? LastVerified = null,
-    string? Status = null, bool AutoBlocked = false, string? Review = null);
+    string? Status = null, bool AutoBlocked = false, string? Review = null,
+    DateTimeOffset? OutageBlockedAt = null);
 
 [JsonConverter(typeof(JsonStringEnumConverter<ActionKind>))]
 internal enum ActionKind
 {
     Add, Rename, Enable, Disable, Remove, Sync, AutoDisable, CreateKey, UpdateKey,
-    PauseModel, ResumeModel, Path,
+    PauseModel, ResumeModel, Path, OutageDisable, OutageRecover,
     [JsonStringEnumMemberName("Adopt")] LegacyAdopt // Only for recovery of interrupted beta 1 writes.
 }
 
@@ -153,6 +154,7 @@ internal sealed class State
     private static bool Valid(SyncRecord row) => row != null && ProviderManifest.IsId(row.Provider)
         && Deployment.ValidIdentity(row.Route) && row.Fingerprint.Length == 64 && (row.Name == null || Valid(row.Name))
         && (row.Credential == null || NamedCredential.Valid(row.Credential))
+        && (row.OutageBlockedAt == null || row.AutoBlocked && row.OutageBlockedAt != default(DateTimeOffset))
         && (row.Presence == null || row.Presence.Absences >= 0 && row.Presence.Scope.Length == 64);
 
     private void Validate(Settings settings)

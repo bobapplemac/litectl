@@ -149,7 +149,7 @@ TUI sync, CLI sync and cron share one reconciliation path. The TUI can scope syn
 | Pause or resume | Explicitly confirmed serving changes for verified provider deployments and local sync preferences. |
 | Include or exclude | Save local settings or evidence only. Never change LiteLLM. |
 | Sync preview or `sync --dry-run` | Read current sources and project metadata, block and retirement decisions in memory. Only produce the requested output and stderr diagnostics. No gateway or filesystem writes, including logs or lock files. |
-| Committed sync | Apply verified metadata deltas and evaluate the absence policy once per selected deployment. Only remove a confirmed retired deployment under the explicit opt-in policy below. Never add, rename a public alias, enable or change a sync preference. |
+| Committed sync | Apply verified metadata deltas and evaluate the absence policy once per selected deployment. Only remove a confirmed retired deployment under the explicit opt-in policy below. Only re-enable a verified outage block under the recovery policy below. Never add, rename a public alias or change a sync preference. |
 
 ### Authoritative metadata
 
@@ -163,14 +163,16 @@ Use invariant decimal USD per token. The sync allowlist under `litellm_params` i
 
 ### Missing models
 
-**Automatic disabling defaults to on**, configurable globally and per provider. The default threshold is one verified absence, configurable from 1 to 100. Existing explicit settings take precedence. Never re-enable automatically. Notify on return and offer manual enable.
+**Automatic disabling defaults to on**, configurable globally and per provider. The default threshold is one verified absence, configurable from 1 to 100. Existing explicit settings take precedence. Missing models require manual enable on return. Only outage blocks qualify for automatic recovery.
 
 1. Start with zero evidence. Require a complete fresh listing containing this exact eligible route before counting absences. Track history by gateway, deployment, route and catalog scope, including relevant definition changes. Reset on exclusion, provider pause, scope or identity change, manual enable, or turning the policy off. While off, warn only. Never count prior absences when switched back on.
 2. A qualifying refresh must be independent, unfiltered and demonstrably complete. Check HTTP completeness, unique raw IDs, count and end-of-list evidence before eligibility filtering. Reject empty, unexpectedly contracted, partial, cached, failed or unauthorized responses. Until the provider's contract is verified, warn only. Retries never count separately.
 3. Exact presence resets the streak. An observed but newly ineligible row is still present. A fallback match, ambiguous alias or variant inferred from a base ID cannot establish disappearance. Failed or inconclusive reads do not advance the streak. Record at most one absence per eligible committed sync. Never substitute a stale cache for a failed fetch.
 4. At threshold, recheck sync eligibility, enabled status, identity and grants. Block only the concrete deployment by verified API. Record and verify the transition independently from metadata edits. Leave siblings serving. If already blocked, never claim the block. Surface uncertain outcomes for review.
 
-For OpenUncensored, a confirmed outage is separate from absence and retirement. Respect automatic disabling and provider policy. Require fresh exact listing and detail responses, each reporting `available=false` with one or more configured hosts and every configured host offline. Disable only that ID, independently of absence thresholds. Never delete for an outage. Require manual enable after recovery.
+For OpenUncensored, a confirmed outage is separate from absence and retirement. Respect automatic disabling and provider policy. Require fresh exact listing and detail responses, each reporting `available=false` with one or more configured hosts and every configured host offline. Disable only that ID, independently of absence thresholds. Never delete for an outage. Persist outage ownership only after verifying the transition. Store its timestamp in the existing gateway-scoped deployment history, separate from the general automatic block flag. Never infer ownership from status text, legacy automatic blocks or an already blocked deployment.
+
+When the same automatic policy is on, re-enable only the exact included outage-blocked deployment after fresh listing and detail responses both report availability with a configured online host. A degraded host alone is inconclusive. Recheck the unchanged route, adapter, API base, credential reference, ID, provider, scope, eligibility, current block and siblings. Journal and verify the enable independently. Clear ownership after recovery, observed enable or manual action. Never enable paused, excluded, expired, retired, missing, manually disabled or unverified deployments automatically. Offer **Keep disabled** for outage-owned blocks. Confirm it, recheck the live deployment and ownership under lock and relinquish recovery locally without a gateway write or sync exclusion.
 
 Derive OpenUncensored tools and tool choice from any configured backend advertising tool support, and stream from any advertising streaming. Ignore transient host health for capabilities. Preserve parameter evidence on failed or unverified detail reads. Mark the explicit `-thinking` variant as reasoning capable with an empty effort list. Never extrapolate selectable levels from a variant.
 

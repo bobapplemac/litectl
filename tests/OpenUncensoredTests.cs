@@ -61,7 +61,7 @@ public class OpenUncensoredTests : ManagerTests
     }
 
     [Fact]
-    public async Task ConfirmedOutageBlocksButNeverDeletesOrEnables()
+    public async Task ConfirmedOutageBlocksThenRecoversOnlyOnVerifiedReturn()
     {
         var row = Entry(false, Host("a", true, "offline"));
         Setup(row, row);
@@ -78,8 +78,18 @@ public class OpenUncensoredTests : ManagerTests
         Assert.True(Gateway.Get("a").Info.GetProperty("supports_function_calling").GetBoolean());
         row["available"] = true;
         row["providers"]![0]!["status"] = "online";
-        Assert.Contains("Returned", Assert.Single(await manager.Sync(false, null, default)).Result);
+        var recovery = await manager.Sync(true, null, default);
+        Assert.StartsWith("enable", Assert.Single(recovery).Result);
         Assert.True(Gateway.Get("a").Blocked);
+        Assert.NotNull(Bind("a").History!.OutageBlockedAt);
+        Gateway.Calls.Clear();
+        Assert.True(Assert.Single(await manager.Sync(false, null, default, recovery)).Success);
+        Assert.False(Gateway.Get("a").Blocked);
+        Assert.Equal(["blocked"], Gateway.LastPatchFields);
+        Assert.Null(Bind("a").History!.OutageBlockedAt);
+        Assert.False(Bind("a").History!.AutoBlocked);
+        await manager.Sync(false, null, default);
+        Assert.Single(Gateway.Writes);
     }
 
     [Theory]
@@ -105,5 +115,144 @@ public class OpenUncensoredTests : ManagerTests
         var result = Assert.Single(await new Manager(settings, Api).Sync(false, null, default));
         Assert.True(result.Success, result.Result);
         Assert.False(Gateway.Get("a").Blocked);
+    }
+
+    private async Task<JsonObject> Outage()
+    {
+        var row = Entry(false, Host("a", true, "offline"));
+        Setup(row, row);
+        Assert.True(Assert.Single(await Manager.Sync(false, null, default)).Success);
+        Assert.True(Gateway.Get("a").Blocked);
+        Assert.NotNull(Bind("a").History!.OutageBlockedAt);
+        row["available"] = true;
+        row["providers"]![0]!["status"] = "online";
+        Gateway.Calls.Clear();
+        return row;
+    }
+
+    [Fact]
+    public async Task KeepDisabledRevokesOwnershipAndInvalidatesPreviewWithoutGatewayWrite()
+    {
+        await Outage();
+        var expected = Bind("a");
+        var preview = await Manager.Sync(true, null, default);
+        await Manager.KeepDisabled(expected, default);
+        Assert.Empty(Gateway.Writes);
+        Assert.Null(Bind("a").History!.OutageBlockedAt);
+        await Assert.ThrowsAsync<ConfigurationError>(() => Manager.KeepDisabled(expected, default));
+        Assert.False(Assert.Single(await Manager.Sync(false, null, default, preview)).Success);
+        Assert.True(Assert.Single(await Manager.Sync(false, null, default)).Success);
+        Assert.True(Gateway.Get("a").Blocked);
+        Assert.True(Bind("a").Included);
+    }
+
+    [Theory]
+    [InlineData("manual")]
+    [InlineData("legacy-auto")]
+    public async Task ExistingBlocksNeverBecomeOwned(string reason)
+    {
+        var row = Entry(false, Host("a", true, "offline"));
+        Setup(row, row);
+        Gateway.Info("a")["blocked"] = true;
+        await Manager.Sync(false, null, default);
+        if (reason == "legacy-auto")
+        {
+            var state = State.Load(Config);
+            state.Deployments["a"] = state.Deployments["a"] with { AutoBlocked = true };
+            state.Save(Config);
+        }
+        await Manager.Sync(false, null, default);
+        row["available"] = true;
+        row["providers"]![0]!["status"] = "online";
+        await Manager.Sync(false, null, default);
+        Assert.True(Gateway.Get("a").Blocked);
+        Assert.Null(Bind("a").History!.OutageBlockedAt);
+    }
+
+    [Theory]
+    [InlineData("degraded")]
+    [InlineData("stale")]
+    [InlineData("stale-detail")]
+    [InlineData("different-host-status")]
+    [InlineData("credential")]
+    [InlineData("route")]
+    [InlineData("excluded")]
+    [InlineData("off")]
+    [InlineData("paused")]
+    [InlineData("no-configured")]
+    public async Task RecoveryRequiresFreshAgreementAndUnchangedEligibleRoute(string reason)
+    {
+        var row = await Outage();
+        var manager = Manager;
+        switch (reason)
+        {
+            case "degraded": row["providers"]![0]!["status"] = "degraded"; break;
+            case "no-configured": row["providers"]![0]!["configured"] = false; break;
+            case "stale": Gateway.Stale = true; break;
+            case "stale-detail":
+                Gateway.Instead = request =>
+                {
+                    if (request.RequestUri!.AbsolutePath != "/v1/models/" + Route) return null;
+                    var stale = FakeGateway.Json(row);
+                    stale.Headers.Age = TimeSpan.FromMinutes(2);
+                    return stale;
+                };
+                break;
+            case "different-host-status":
+                Gateway.Models = new JsonArray(Entry(false, Host("a", true, "offline")));
+                break;
+            case "credential": Gateway.Params("a")["litellm_credential_name"] = "other"; break;
+            case "route": Gateway.Params("a")["model"] = "other"; break;
+            case "excluded": await Manager.SetSync(Bind("a"), false, default); break;
+            case "paused":
+                await Manager.Connect(await Manager.Connection(Id, Id, ConnectionAction.Pause, default), null, default);
+                break;
+            case "off":
+                var settings = Config.With("sync.auto_disable_missing_models", false);
+                settings.Save();
+                manager = new Manager(settings, Api);
+                break;
+        }
+        await manager.Sync(false, null, default);
+        Assert.True(Gateway.Get("a").Blocked);
+    }
+
+    [Fact]
+    public async Task ManualEnableThenDisableCannotInheritRecovery()
+    {
+        await Outage();
+        await Act(new(ActionKind.Enable, "a"));
+        await Act(new(ActionKind.Disable, "a"));
+        await Manager.Sync(false, null, default);
+        Assert.True(Gateway.Get("a").Blocked);
+        Assert.Null(Bind("a").History!.OutageBlockedAt);
+    }
+
+    [Fact]
+    public async Task ObservedExternalEnableRevokesOwnershipEvenOnFailedCatalogRead()
+    {
+        await Outage();
+        Gateway.Info("a")["blocked"] = false;
+        Gateway.DenyCatalog = true;
+        Assert.False(Assert.Single(await Manager.Sync(false, null, default)).Success);
+        Gateway.Info("a")["blocked"] = true;
+        Gateway.DenyCatalog = false;
+        await Manager.Sync(false, null, default);
+        Assert.True(Gateway.Get("a").Blocked);
+        Assert.Null(Bind("a").History!.OutageBlockedAt);
+    }
+
+    [Fact]
+    public async Task LostEnableResponseRequiresVerificationAndNoReplay()
+    {
+        await Outage();
+        Gateway.LoseReply = true;
+        Assert.False(Assert.Single(await Manager.Sync(false, null, default)).Success);
+        Gateway.LoseReply = false;
+        var pending = State.Load(Config).Pending["a"];
+        Assert.Equal(ActionKind.OutageRecover, pending.Action);
+        await Manager.Recover("a", pending, false, default);
+        Assert.Null(Bind("a").History!.OutageBlockedAt);
+        Assert.Single(Gateway.Writes);
     }
 }

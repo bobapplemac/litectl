@@ -97,7 +97,8 @@ internal sealed partial class Tui
 
     private static bool Removal(Outcome row) => row.Success && row.Result.StartsWith("remove permanently");
 
-    private static bool Changed(Outcome row) => row.Changes?.Length > 0 || row.Result.StartsWith("disable") || Removal(row);
+    private static bool Changed(Outcome row) => row.Changes?.Length > 0 || row.Result.StartsWith("disable")
+        || row.Result.StartsWith("enable") || Removal(row);
 
     internal static string[] SyncLines(Outcome[] rows, bool preview = false)
     {

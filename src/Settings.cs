@@ -21,7 +21,7 @@ internal sealed class Settings
         new("naming.include_lab", true, "Include the lab in new or explicitly renamed LiteLLM model paths. Sync preserves existing aliases."),
         new("sync.provider_suffix", "always", "Append the provider to LiteLLM display names. Choose always or duplicates."),
         new("sync.expose_temperature", false, "Advertise temperature when published by the upstream and thinking is optional. Does not set a sampling value."),
-        new("sync.auto_disable_missing_models", true, "Disable confirmed missing or expired routes and confirmed OpenUncensored outages."),
+        new("sync.auto_disable_missing_models", true, "Disable confirmed missing or expired routes. Disable and recover confirmed OpenUncensored outages."),
         new("sync.auto_remove_retired_models", false, "Permanently remove included models only on explicit confirmed retirement. Applies to scheduled sync."),
         new("sync.missing_model_confirmations", 1, "Consecutive qualifying absences before blocking.", 1, 100),
         new("cache.refresh_interval_hours", 24, "Browsing cache lifetime in hours. Sync always fetches fresh data.", 1, 8760),

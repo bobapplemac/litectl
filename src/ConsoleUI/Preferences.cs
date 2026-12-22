@@ -153,7 +153,7 @@ internal sealed partial class Tui
     private void Policy() => nav.Push(() => new("Synchronization",
         [
             new("schedule", $"Automatic sync           {(settings.Get<bool>("schedule.enabled") ? Cron.Describe(settings.Schedule) : "Off")}", Schedule),
-            new("enable", $"Disable missing, expired or offline models   {OnOff(settings.AutoDisable)}",
+            new("enable", $"Auto-disable and recover outages   {OnOff(settings.AutoDisable)}",
                 () => Change("sync.auto_disable_missing_models", !settings.AutoDisable)),
             new("threshold", $"Missing confirmations    {settings.Threshold}",
                 () => Number("sync.missing_model_confirmations", "Confirmations (1–100)")),
@@ -170,13 +170,13 @@ internal sealed partial class Tui
             new("temperature", $"Expose temperature   {OnOff(settings.ExposeTemperature)}",
                 () => Change("sync.expose_temperature", !settings.ExposeTemperature)),
             new("providers", "Provider policies", () => nav.Message("Provider policies",
-                ["Missing models require complete catalogs. Confirmed expiry is immediate.",
+                ["Missing models require complete catalogs. Confirmed expiry is immediate. Only outage blocks recover automatically.",
                  .. files.Providers.Values.Select(v =>
                 {
                     var p = v.Definition;
                     var mode = !p.Enabled || !p.Sync.Enabled || state.For(p).Disconnected ? "paused"
                         : !(p.Sync.AutoDisableMissingModels ?? settings.AutoDisable) ? "off"
-                        : p.Diagnostics?.EndpointPricing == "openuncensored" ? "disable on confirmed full outage · missing listings warn only"
+                        : p.Diagnostics?.EndpointPricing == "openuncensored" ? "automatic outage blocking and recovery · missing listings warn only"
                         : p.Catalog.Completeness == null ? "missing listings warn only" : $"absence threshold {p.Sync.MissingModelConfirmations ?? settings.Threshold}";
                     return $"{p.DisplayName}   {mode}";
                 })]))

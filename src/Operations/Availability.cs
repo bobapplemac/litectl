@@ -1,6 +1,10 @@
 namespace Litectl;
 
-internal sealed record Availability(SyncRecord History, string Message, bool ShouldBlock, bool ShouldRemove = false);
+internal sealed record Availability(SyncRecord History, string Message, bool ShouldBlock, bool ShouldRemove = false,
+    ActionKind? OutageAction = null)
+{
+    public bool ChangesBlock => ShouldBlock || OutageAction == ActionKind.OutageRecover;
+}
 
 internal sealed record CatalogRead(Manifest Manifest, string Scope, CatalogSnapshot Catalog, string? Inconclusive)
 {
@@ -25,7 +29,7 @@ internal sealed record CatalogRead(Manifest Manifest, string Scope, CatalogSnaps
         string route = history.Route;
         if (!enabled || history.Presence?.Scope != Scope || history.AutoBlocked && row.Blocked == false)
             history = history with { Presence = null };
-        if (row.Blocked == false) history = history with { AutoBlocked = false };
+        if (row.Blocked == false) history = history with { AutoBlocked = false, OutageBlockedAt = null };
 
         if (Catalog.ObservedIds.Contains(route))
         {
@@ -36,6 +40,7 @@ internal sealed record CatalogRead(Manifest Manifest, string Scope, CatalogSnaps
             if (retired || expired || model is { FreeRoute: true, Expired: true })
             {
                 bool fresh = Catalog.FreshResponse && (provider.Catalog.Completeness == null || Inconclusive == null);
+                if (fresh) history = history with { OutageBlockedAt = null };
                 if (retired && fresh && settings.AutoRemoveRetired && row.CanWrite)
                     return new(history, $"Explicit retirement {model!.Retirement}", false, true);
                 string reason = retired ? "Route retired" : expired ? "Route expired" : "Free route expired";
@@ -53,8 +58,12 @@ internal sealed record CatalogRead(Manifest Manifest, string Scope, CatalogSnaps
                     string? skip = row.Blocked == true ? "already disabled" : !enabled ? "automatic disabling off"
                         : row.Blocked == null ? "block status unknown" : null;
                     const string reason = "All configured backends offline";
-                    return new(history with { Presence = null }, skip == null ? reason : $"{reason} · {skip}", skip == null);
+                    return new(history with { Presence = null }, skip == null ? reason : $"{reason} · {skip}", skip == null,
+                        OutageAction: skip == null ? ActionKind.OutageDisable : null);
                 }
+                if (confirmed && enabled && history.OutageBlockedAt != null && row.Blocked == true
+                    && model!.BackendAvailable == true && !model.Expired)
+                    return new(history, "Backend online · recovering outage block", false, OutageAction: ActionKind.OutageRecover);
                 if (!confirmed && (model?.BackendAvailable == false || history.AutoBlocked))
                     return new(history, "Backend availability unverified", false);
             }
