@@ -8,7 +8,7 @@ internal sealed partial class Manager
         ModelName? Name, bool Review);
 
     public async Task<Outcome[]> Sync(bool dryRun, IReadOnlySet<string>? selection, CancellationToken token,
-        Outcome[]? approved = null)
+        Outcome[]? approved = null, string? providerId = null)
     {
         if (!settings.Configured) throw new ConfigurationError("Open litectl interactively to set up a gateway first.");
         using var file = dryRun ? null : await Disk.Acquire(settings.Data, token);
@@ -28,6 +28,11 @@ internal sealed partial class Manager
         foreach (string id in targets)
         {
             state.Deployments.TryGetValue(id, out var history);
+            if (providerId != null && (visible.GetValueOrDefault(id)?.Provider?.Id ?? history?.Provider) != providerId)
+            {
+                if (selection != null) Failure(id, providerId, Changed);
+                continue;
+            }
             if (!visible.TryGetValue(id, out var binding))
             {
                 Failure(id, history?.Provider ?? "", "Missing or outside inventory visibility. Review in Deployments.", suspend: true);

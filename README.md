@@ -47,11 +47,15 @@ With a gateway configured, litectl opens on **Deployments**. Press **1** to prev
 
 Use [**Settings → Naming**](docs/OPERATIONS.md#naming-preferences) to set a preferred lab across providers, edit a model or review uncertain names.
 
+Under **Providers**, choose **Sync this provider** to preview one upstream. **Manage connection → Pause provider** also disables eligible serving deployments in LiteLLM, including models excluded from sync. [Review pause and resume behavior](docs/OPERATIONS.md#providers-and-availability) before confirming.
+
+Choose **Settings → Synchronization → Automatic sync** for hourly, six-hour, twelve-hour, daily, weekly or custom cron schedules.
+
 ## Before managing an existing gateway
 
 Read the [migration and operations guide](docs/OPERATIONS.md). Stop the old reconciler and review **Deployments → All visible deployments** before the next scheduled sync. Select any models you want to exclude. Back up settings and `data/` together. Exclusions are local. A fresh profile includes all eligible models. Review prices and limits in the dry run.
 
-Under **Settings → Sync and display names → Provider suffix**, choose **Every model** (default) or **Duplicate titles only**. A full sync updates client labels such as `Ergo 1.0 · OpenRouter` without changing routing IDs.
+Under **Settings → Naming → Provider suffix**, choose **Every model** (default) or **Duplicate titles only**. A full sync updates client labels such as `Ergo 1.0 · OpenRouter` without changing routing IDs.
 
 **OpenCode and Paseo** · [Recommended OpenCode configuration](docs/OPERATIONS.md#recommended-opencode-2-configuration) · [Refresh stale model names after sync](docs/OPERATIONS.md#refresh-the-model-list-after-a-sync)
 

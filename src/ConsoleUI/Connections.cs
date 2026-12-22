@@ -7,16 +7,23 @@ internal sealed partial class Tui
         var parent = nav.Page;
         string name = state.For(provider).Primary;
         void Choose(string selected) => ReviewConnection(provider, selected, ConnectionAction.Associate, parent);
-        nav.Push(() => new("Connect " + provider.DisplayName,
-            [
-                new("existing", "Select a LiteLLM credential", () => nav.Push(() => new("Known credentials",
-                    credentials.Names.Values.Where(c => c.Status == Access.Verified).OrderBy(c => c.Name)
-                        .Select(c => new Choice(c.Name, c.Name + "   " + c.Adapter, () => Choose(c.Name))),
-                    ["Listing " + credentials.Listing + " · use exact lookup for another name."]), results: true)),
-                new("name", "Verify an existing credential by name", () => nav.Ask("Existing LiteLLM credential", name, Choose)),
-                new("create", "Create a new LiteLLM credential", () => nav.Ask("New LiteLLM credential name", name,
-                    selected => ReviewConnection(provider, selected, ConnectionAction.Create, parent)))
-            ], ["Existing routes keep their credentials and sync unless excluded."]));
+        void Existing() => nav.Push(() => new("Existing credential",
+            credentials.Names.Values.Where(c => c.Status == Access.Verified).OrderBy(c => c.Name)
+                .Select(c => new Choice(c.Name, c.Name + "   " + c.Adapter, () => Choose(c.Name)))
+                .Append(new("lookup", "Enter exact name", () => nav.Ask("Existing LiteLLM credential", name, Choose))),
+            ["Search known credentials or press F2 to look up the exact name."],
+            "Type to filter   Enter select   F2 exact lookup   Esc back", () =>
+            {
+                var query = nav.Page.Query.Trim();
+                nav.Ask("Existing LiteLLM credential", query == "" ? name : query, Choose);
+            }), results: true);
+        var choices = new List<Choice> { new("existing", "Use existing LiteLLM credential", Existing) };
+        if (credentials.Status(name) is not (Access.Denied or Access.Ambiguous or Access.Failed))
+            choices.Insert(0, new("create", "Enter API key", () => nav.Ask("New LiteLLM credential name", credentials.Status(name) == Access.Verified ? "" : name,
+                selected => ReviewConnection(provider, selected, ConnectionAction.Create, parent), false,
+                "Enter accepts the name. Choose an unused name for a new credential.")));
+        nav.Push(() => new(state.Connected(provider, credentials) ? "Change credential" : "Connect " + provider.DisplayName,
+            choices, ["Existing deployments keep their credentials. Keys are stored in LiteLLM."]));
     }
 
     private void ReviewConnection(ProviderDefinition provider, string name, ConnectionAction action, Page parent)
@@ -24,6 +31,29 @@ internal sealed partial class Tui
         var manager = Management();
         Run("Checking credential and dependencies", ct => manager.Connection(provider.Id, name, action, ct), plan =>
         {
+            void Apply(string? secret) => Run("Checking and applying changes", ct => manager.Connect(plan, secret, ct),
+                outcomes =>
+                {
+                    nav.PopTo(parent);
+                    if (outcomes.Any(o => !o.Success)) { Finished(outcomes); return; }
+                    if (action == ConnectionAction.Pause) nav.Back();
+                    Reload();
+                    nav.Notice = outcomes.Last().Result;
+                }, FailedWrite);
+            if (action is ConnectionAction.Pause or ConnectionAction.Resume)
+            {
+                bool pause = action == ConnectionAction.Pause;
+                string verb = pause ? "Pause" : "Resume";
+                nav.Confirm($"{verb} {provider.DisplayName}?",
+                    [settings.Gateway, pause ? "Stop serving the listed enabled models for all clients, including sync exclusions."
+                           : "Restore only models disabled by this pause. Other blocks are retained.",
+                     pause ? "Pause sync and new registrations. Keep credentials." : "Resume sync and registrations. Keep exclusions.",
+                     "Only visible, recognized deployments are covered. Other routes may still serve.",
+                     .. plan.Steps.Select(s => $"{s.Description}   {s.Alias}   {s.Id}"),
+                     .. plan.Steps.Any(s => s.Siblings.Length > 0) ? new[] { "Shared aliases can still route to other deployments." } : []],
+                    $"{verb} provider · {plan.Steps.Count(s => s.Change)} model changes", () => Apply(null));
+                return;
+            }
             List<string> lines =
             [
                 $"LiteLLM   {settings.Gateway}",
@@ -42,17 +72,13 @@ internal sealed partial class Tui
                 ConnectionAction.Associate => "Use this name for new deployments",
                 ConnectionAction.Create => "Create credential",
                 ConnectionAction.Replace => "Update provider key",
-                _ => $"Disconnect and pause sync for {plan.SyncTargets.Length} deployments"
+                _ => throw new ConfigurationError("Unsupported credential action.")
             };
-            if (action == ConnectionAction.Disconnect)
-                lines.Add("Keep all deployments and credentials. Reconnecting resumes sync except for excluded deployments.");
             if (action is ConnectionAction.Associate or ConnectionAction.Create)
                 lines.Add("Supported deployments sync automatically unless excluded. Public aliases stay unchanged.");
             if (action == ConnectionAction.Replace)
                 lines.Add("All uses of this credential will change, including excluded or hidden deployments.");
 
-            void Apply(string? secret) => Run("Checking dependencies and saving", ct => manager.Connect(plan, secret, ct),
-                outcomes => { nav.PopTo(parent); Finished(outcomes); }, FailedWrite);
             nav.Confirm(label + "?", [.. lines], label, () =>
             {
                 if (action is ConnectionAction.Create or ConnectionAction.Replace)

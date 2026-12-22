@@ -18,8 +18,8 @@ internal sealed record Plan(Intent Intent, Deployment Row, SyncRecord? History, 
     public string Provider => History?.Provider ?? Intent.Provider ?? "";
     public bool? Blocked => Kind switch
     {
-        ActionKind.Disable or ActionKind.AutoDisable => true,
-        ActionKind.Enable => false,
+        ActionKind.Disable or ActionKind.AutoDisable or ActionKind.PauseModel => true,
+        ActionKind.Enable or ActionKind.ResumeModel => false,
         _ => Row.Blocked
     };
 
@@ -125,7 +125,7 @@ internal sealed partial class Manager(Settings settings, ModelApi api)
             var manifest = Enabled(files, add ? intent.Provider : binding?.Provider?.Id);
             var provider = manifest.Definition;
             var link = state.For(provider);
-            if (link.Disconnected) throw new ConfigurationError("Reconnect this provider first.");
+            if (link.Disconnected) throw new ConfigurationError("Resume this provider first.");
             if (intent.Kind is ActionKind.Enable or ActionKind.Disable)
             {
                 var target = binding!.Row;

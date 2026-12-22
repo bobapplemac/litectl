@@ -51,7 +51,10 @@ internal sealed class Routes(ProviderFiles files, State state)
     public static bool Matches(Deployment row, ProviderDefinition provider, string route) =>
         row.Model == route || row.Model == provider.LiteLlm.Adapter + "/" + route;
 
-    public Binding Bind(Deployment row)
+    public Binding Bind(Deployment row) => Bind(row, false);
+    public Binding BindForPause(Deployment row) => Bind(row, true);
+
+    private Binding Bind(Deployment row, bool ignorePause)
     {
         state.Deployments.TryGetValue(row.Id, out var history);
         Binding Skip(string why, ProviderDefinition? provider = null, SyncStatus status = SyncStatus.Unsupported) =>
@@ -102,8 +105,8 @@ internal sealed class Routes(ProviderFiles files, State state)
             return Skip("Unknown, conflicting or ambiguous routing evidence.");
 
         var provider = candidates.Single();
-        if (!provider.Enabled || !provider.Sync.Enabled) return Skip("Provider sync disabled.", provider, SyncStatus.Paused);
-        if (state.For(provider).Disconnected) return Skip("Provider disconnected.", provider, SyncStatus.Paused);
+        if (!provider.Enabled || !ignorePause && !provider.Sync.Enabled) return Skip("Provider sync disabled.", provider, SyncStatus.Paused);
+        if (!ignorePause && state.For(provider).Disconnected) return Skip("Provider paused.", provider, SyncStatus.Paused);
         if (state.Exclusions.TryGetValue(row.Id, out var excluded))
         {
             string reason = excluded.Fingerprint == Fingerprint(row) ? "Excluded locally. No automatic changes."

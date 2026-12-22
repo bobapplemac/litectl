@@ -31,6 +31,13 @@ internal sealed partial class Tui
 
     private void Naming() => nav.Push(() => new("Naming",
         [
+            new("suffix", "Provider suffix   " + (settings.ProviderSuffix == "always" ? "Every model" : "Duplicate titles only"),
+                () => nav.Push(() => new("Provider suffix",
+                [
+                    new("always", "Every model (default)", () => Change("sync.provider_suffix", "always")),
+                    new("duplicates", "Duplicate titles only", () => Change("sync.provider_suffix", "duplicates"))
+                ], ["Example   Ergo 1.0 · OpenRouter", "Applies to shared LiteLLM display names on the next sync.",
+                    "Current   " + (settings.ProviderSuffix == "always" ? "Every model" : "Duplicate titles only")]))),
             new("labs", $"Lab mappings   {state.LabMappings.Count}", Labs),
             new("models", $"Model overrides   {state.Decisions.Count(p => p.Value.IsOverride())}", Overrides),
             new("review", $"Needs review   {Reviews().Count()}", () => nav.Push(() =>

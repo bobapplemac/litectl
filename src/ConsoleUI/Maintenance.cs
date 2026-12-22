@@ -51,12 +51,12 @@ internal sealed partial class Tui
                     update = result;
                     nav.Notice = result.Latest == null ? "No stable release available" : $"Latest stable   {result.Latest}";
                 })),
-                new("auto", automatic ? "Turn off automatic checks" : "Enable daily update checks",
+                new("auto", "Automatic checks   " + OnOff(automatic),
                     () => Change("updates.check_automatically", !automatic))
             };
             if (update?.Latest is { } latest && Releases.Number(latest) > Releases.Number(Program.Revision))
             {
-                choices.Add(new("install", "Install " + latest, () => nav.Confirm($"Update to {latest}?",
+                choices.Insert(0, new("install", "Install " + latest, () => nav.Confirm($"Update to {latest}?",
                     ["Close the console, verify the signed release and replace the executable.",
                      "Installation may request elevation. Your settings and data stay in place."], "Exit and update", () =>
                     {
@@ -76,9 +76,9 @@ internal sealed partial class Tui
                 }
                 nav.Message("License and notices", [.. lines]);
             }));
-            return new($"litectl {Program.Revision}", choices,
-                ["GitHub   bobapplemac/litectl", automatic ? "Daily checks on · manual installation" : "Automatic checks off",
-                 updateError ?? (update == null ? "Not checked" : $"Checked {update.Checked:u} · {update.Latest ?? "no stable release"}")]);
+            return new("About and updates", choices,
+                [$"litectl {Program.Revision} · bobapplemac/litectl",
+                 updateError ?? (update == null ? "Not checked" : $"Checked {Age(update.Checked)} · {update.Latest ?? "no stable release"}")]);
         });
     }
 

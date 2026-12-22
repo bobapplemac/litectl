@@ -225,7 +225,12 @@ internal sealed partial class Tui
             if (!snapshot.Stale(settings) && refresh != id && refresh != "*") continue;
             var definition = files.Providers[id];
             Background(ct => source.Refresh(definition, ct),
-                result => { catalogs[id] = result; Rebuild(); },
+                result =>
+                {
+                    catalogs[id] = result;
+                    Rebuild();
+                    if (refresh == id) nav.Notice = result.Error ?? $"{definition.Definition.DisplayName} catalog refreshed";
+                },
                 e => catalogs[id] = snapshot with { Error = Problems.Describe(e) });
         }
         if (!settings.Configured) return;

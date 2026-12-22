@@ -1,12 +1,12 @@
 namespace Litectl;
 
-internal enum ConnectionAction { Associate, Create, Replace, Disconnect, Inspect }
+internal enum ConnectionAction { Associate, Create, Replace, Pause, Resume, Inspect }
 
 internal sealed record ConnectionPlan(ConnectionAction Action, string Provider, string Name, string Scope,
-    NamedCredential Lookup, Association Previous, Deployment[] Affected, string[] SyncTargets)
+    NamedCredential Lookup, Association Previous, Deployment[] Affected, PauseStep[] Steps)
 {
     public bool Same(ConnectionPlan next) => Action == next.Action && Name == next.Name && Provider == next.Provider
-        && Scope == next.Scope && Lookup == next.Lookup && SyncTargets.SequenceEqual(next.SyncTargets)
+        && Scope == next.Scope && Lookup == next.Lookup && Steps.SequenceEqual(next.Steps)
         && Previous.Primary == next.Previous.Primary && Previous.Disconnected == next.Previous.Disconnected
         && Previous.Alternatives.SequenceEqual(next.Previous.Alternatives)
         && Affected.Length == next.Affected.Length && Affected.All(row => next.Affected.Any(r => Changes.Same(row, r)));
@@ -25,11 +25,16 @@ internal sealed partial class Manager
         var manifest = Enabled(files, provider);
         var current = state.For(manifest.Definition);
         if (!NamedCredential.Valid(name)) throw new ConfigurationError("Enter a valid LiteLLM credential name.");
+        bool change = action is ConnectionAction.Pause or ConnectionAction.Resume;
+        if (current.Disconnected && action is ConnectionAction.Associate or ConnectionAction.Create)
+            throw new ConfigurationError("Resume the provider before changing credentials.");
+        if (action == ConnectionAction.Resume && !current.Disconnected || change && current.Primary != name)
+            throw new ConfigurationError(Changed);
         if (action != ConnectionAction.Inspect && state.Pending.Values.Any(p => p.Credential == name
-            || action == ConnectionAction.Disconnect && p.Provider == provider))
+            || change && p.Provider == provider))
             throw new ConfigurationError("Review pending operations for this credential first.");
 
-        var credential = action == ConnectionAction.Disconnect ? new NamedCredential(name, Access.Untested)
+        var credential = change ? new NamedCredential(name, Access.Untested)
             : await api.Lookup(name, token);
         if (action is ConnectionAction.Create or ConnectionAction.Associate or ConnectionAction.Replace)
         {
@@ -41,13 +46,10 @@ internal sealed partial class Manager
                 throw new ConfigurationError("Only database credentials can be updated.");
         }
         var rows = await api.Inventory(token);
-        var routes = new Routes(files, state);
-        var targets = action == ConnectionAction.Disconnect
-            ? rows.Select(routes.Bind).Where(b => b.Included && b.Provider?.Id == provider).Select(b => b.Row.Id)
-                .Union(state.Deployments.Where(p => p.Value.Provider == provider).Select(p => p.Key)).Order().ToArray()
-            : [];
-        var affected = rows.Where(r => action == ConnectionAction.Disconnect ? targets.Contains(r.Id) : r.Credential == name).ToArray();
-        return new(action, provider, name, Disk.Hash(manifest.Unresolved), credential, current, affected, targets);
+        var steps = change ? PauseSteps(provider, action, files, state, rows) : [];
+        var ids = steps.Select(step => step.Id).ToHashSet();
+        var affected = rows.Where(r => change ? ids.Contains(r.Id) : r.Credential == name).ToArray();
+        return new(action, provider, name, Disk.Hash(manifest.Unresolved), credential, current, affected, steps);
     }
 
     public async Task<Outcome[]> Connect(ConnectionPlan plan, string? secret, CancellationToken token)
@@ -61,38 +63,8 @@ internal sealed partial class Manager
         var manifest = Enabled(files, plan.Provider);
         var definition = manifest.Definition;
         if (Disk.Hash(manifest.Unresolved) != plan.Scope) throw new ConfigurationError(Changed);
-        if (plan.Action == ConnectionAction.Disconnect)
-        {
-            var routes = new Routes(files, state);
-            List<Outcome> outcomes = [];
-            foreach (string id in plan.SyncTargets)
-            {
-                try
-                {
-                    var expected = plan.Affected.SingleOrDefault(r => r.Id == id)
-                        ?? throw new ConfigurationError("Deployment is outside inventory visibility.");
-                    var live = await api.Read(id, token);
-                    if (!Changes.Same(expected, live) || routes.Bind(live) is not { Included: true })
-                        throw new ConfigurationError(Changed);
-                    outcomes.Add(new(id, plan.Provider, true, "Route verified. No LiteLLM changes."));
-                }
-                catch (Exception e) when (e is ApiError or ConfigurationError)
-                {
-                    outcomes.Add(new(id, plan.Provider, false, Problems.Describe(e)));
-                }
-            }
-            bool complete = outcomes.All(x => x.Success);
-            if (complete)
-            {
-                foreach (var id in plan.SyncTargets)
-                    if (state.Deployments.TryGetValue(id, out var history))
-                        state.Deployments[id] = history with { Presence = null, Status = "Provider disconnected" };
-                state.Associations[plan.Provider] = plan.Previous with { Disconnected = true };
-                state.Save(settings);
-            }
-            outcomes.Add(new(plan.Name, plan.Provider, complete, complete ? "Disconnected. Credential retained." : "Disconnect incomplete."));
-            return [.. outcomes];
-        }
+        if (plan.Action is ConnectionAction.Pause or ConnectionAction.Resume)
+            return await ApplyPause(plan, state, token);
 
         if (plan.Action is ConnectionAction.Create or ConnectionAction.Replace)
         {

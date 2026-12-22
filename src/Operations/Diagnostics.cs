@@ -31,7 +31,7 @@ internal sealed partial class Manager
                 : !(p.Sync.AutoDisableMissingModels ?? settings.AutoDisable) ? "off"
                 : p.Catalog.Completeness == null ? "warning only" : $"requires {p.Sync.MissingModelConfirmations ?? settings.Threshold} qualifying absences";
             var label = p.Enabled ? cache.Catalog(manifest).Label(settings) : "disabled";
-            items.Add(new("cache", id, true, $"{label} · auto-disable {policy} · {(state.For(p).Disconnected ? "disconnected" : "connection untested")}"));
+            items.Add(new("cache", id, true, $"{label} · auto-disable {policy} · {(state.For(p).Disconnected ? "paused" : "connection untested")}"));
         }
         foreach (var (id, history) in state.Deployments)
             items.Add(new(id, history.Provider, true, $"{history.Route} · {history.Status ?? "sync unknown"} · verified {history.LastVerified?.ToString("u") ?? "never"}",

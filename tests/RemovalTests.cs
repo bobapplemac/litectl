@@ -31,12 +31,12 @@ public class RemovalTests : ManagerTests
         await Manager.SetSync(Bind("excluded"), false, default);
         await Act(new(ActionKind.Remove, "excluded"));
         Assert.Empty(State.Load(Config).Exclusions);
-        var plan = await Manager.Connection("openrouter", "openrouter", ConnectionAction.Disconnect, default);
+        var plan = await Manager.Connection("openrouter", "openrouter", ConnectionAction.Pause, default);
         await Manager.Connect(plan, null, default);
         Assert.Equal(SyncStatus.Paused, Bind("paused").Status);
         await Act(new(ActionKind.Remove, "paused"));
         Assert.Empty(Gateway.Rows);
-        Assert.Equal(2, Gateway.Writes.Count);
+        Assert.Equal(3, Gateway.Writes.Count);
         Assert.Contains("openrouter", Gateway.Credentials);
     }
 

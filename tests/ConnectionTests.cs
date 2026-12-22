@@ -19,22 +19,26 @@ public class ConnectionTests : ManagerTests
         Assert.Equal(original.Credential, Gateway.Get("old").Credential);
         var add = await Act(new(ActionKind.Add, FakeGateway.Unrelated, Id));
         Assert.Equal(Other, Gateway.Get(add.Id).Credential);
-        var disconnect = await Manager.Connection(Id, Other, ConnectionAction.Disconnect, default);
+        var disconnect = await Manager.Connection(Id, Other, ConnectionAction.Pause, default);
         Assert.Equal(2, disconnect.Affected.Length);
         Gateway.Calls.Clear();
         Assert.All(await Manager.Connect(disconnect, null, default), item => Assert.True(item.Success));
-        Assert.Empty(Gateway.Writes);
+        Assert.Equal(2, Gateway.Writes.Count);
+        Assert.True(Gateway.Get("old").Blocked);
+        Assert.True(Gateway.Get(add.Id).Blocked);
         Assert.Equal(SyncStatus.Paused, Bind("old").Status);
         Assert.Empty(await Manager.Sync(false, null, default));
         Assert.True(State.Load(Config).Associations[Id].Disconnected);
         Assert.Contains(Other, Gateway.Credentials);
         await Api.Discover([Id, Other], default);
         Assert.True(State.Load(Config).Associations[Id].Disconnected);
-        var reconnect = await Manager.Connection(Id, Other, ConnectionAction.Associate, default);
+        var reconnect = await Manager.Connection(Id, Other, ConnectionAction.Resume, default);
         await Manager.Connect(reconnect, null, default);
         Assert.False(State.Load(Config).Associations[Id].Disconnected);
         Assert.True(Bind("old").Included);
-        Assert.Empty(Gateway.Writes);
+        Assert.Equal(4, Gateway.Writes.Count);
+        Assert.False(Gateway.Get("old").Blocked);
+        Assert.False(Gateway.Get(add.Id).Blocked);
     }
 
     [Fact]
@@ -62,10 +66,9 @@ public class ConnectionTests : ManagerTests
         Gateway.Add("b", "b", FakeGateway.Unrelated);
         await Act(new(ActionKind.Rename, "b"));
         Gateway.Rows.Remove("a");
-        var plan = await Manager.Connection(Id, Id, ConnectionAction.Disconnect, default);
-        var results = await Manager.Connect(plan, null, default);
-        Assert.Contains(results, r => !r.Success && r.Target == "a");
-        Assert.Contains(results, r => r.Success && r.Target == "b");
+        Gateway.Calls.Clear();
+        await Assert.ThrowsAsync<ConfigurationError>(() => Manager.Connection(Id, Id, ConnectionAction.Pause, default));
+        Assert.Empty(Gateway.Writes);
         var state = State.Load(Config);
         Assert.Equal(2, state.Deployments.Count);
         Assert.True(Bind("b").Included);

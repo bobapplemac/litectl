@@ -16,6 +16,7 @@ internal sealed record Decision(ModelName Name, ModelName Candidate, string Evid
 internal sealed record Presence(string Scope, int Absences, DateTimeOffset Seen);
 internal sealed record Baseline(int Count, DateTimeOffset Accepted);
 
+internal sealed record ProviderBlock(string Provider, string Fingerprint);
 internal sealed record Exclusion(string Fingerprint, string? Provider);
 
 internal sealed record SyncRecord(string Provider, string Route, string? Credential, string Fingerprint,
@@ -26,6 +27,7 @@ internal sealed record SyncRecord(string Provider, string Route, string? Credent
 internal enum ActionKind
 {
     Add, Rename, Enable, Disable, Remove, Sync, AutoDisable, CreateKey, UpdateKey,
+    PauseModel, ResumeModel,
     [JsonStringEnumMemberName("Adopt")] LegacyAdopt // Only for recovery of interrupted beta 1 writes.
 }
 
@@ -44,6 +46,7 @@ internal sealed class State
     public Dictionary<string, Exclusion> Exclusions { get; set; } = null!;
     public Dictionary<string, string> LabMappings { get; init; } = [];
     public Dictionary<string, Decision> Decisions { get; init; } = [];
+    public Dictionary<string, ProviderBlock> ProviderBlocks { get; init; } = [];
     public Dictionary<string, Pending> Pending { get; init; } = [];
     public Dictionary<string, Baseline> Baselines { get; init; } = [];
     public DateTimeOffset? LastSync { get; set; }
@@ -143,6 +146,7 @@ internal sealed class State
     {
         Deployments.Remove(id);
         Exclusions.Remove(id);
+        ProviderBlocks.Remove(id);
     }
 
     private static bool Valid(ModelName name) => name != null && ModelName.Valid(name.Id, name.Title);
@@ -160,6 +164,8 @@ internal sealed class State
             || Deployments.Any(p => !Deployment.ValidIdentity(p.Key) || !Valid(p.Value))
             || Decisions.Any(p => p.Value == null || !Valid(p.Value.Name) || !Valid(p.Value.Candidate))
             || Baselines.Any(p => p.Value == null || p.Value.Count < 1)
+            || ProviderBlocks.Any(p => !Deployment.ValidIdentity(p.Key) || !ProviderManifest.IsId(p.Value.Provider)
+                || p.Value.Fingerprint.Length != 64 || Associations.GetValueOrDefault(p.Value.Provider)?.Disconnected != true)
             || Pending.Any(p => p.Value == null || !Enum.IsDefined(p.Value.Action)
                 || !Deployment.ValidIdentity(p.Value.Target)
                 || !ProviderManifest.IsId(p.Value.Provider) && !(p.Value.Action == ActionKind.Remove && p.Value.Provider == "")

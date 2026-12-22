@@ -161,11 +161,14 @@ internal sealed partial class Tui
     private void Detail(string key) => nav.Push(() =>
     {
         var o = offers.FirstOrDefault(o => o.Key == key);
-        if (o == null) return new("Offering unavailable", [new("back", "Back", nav.Back)], ["Refresh or choose another route."]);
+        if (o == null) return new("Offering unavailable", [], ["Refresh or choose another route."]);
         List<Choice> choices = [new("provider", "Provider and credentials", () => Provider(o.Provider.Id))];
         if (!offline)
         {
             if (!settings.Configured) choices.Insert(0, new("setup", "Connect to LiteLLM", () => Setup(returnToOffering: true)));
+            else if (state.For(o.Provider).Disconnected)
+                choices.Insert(0, new("resume", "Resume provider", () =>
+                    ReviewConnection(o.Provider, state.For(o.Provider).Primary, ConnectionAction.Resume, nav.Page)));
             else if (!state.Connected(o.Provider, credentials))
                 choices.Insert(0, new("connect", $"Connect {o.Provider.DisplayName}", () => ConnectionMenu(o.Provider)));
             else choices.Insert(0, new("add", "Preview registration", () => Preview(new(ActionKind.Add, o.Route, o.Provider.Id))));

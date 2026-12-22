@@ -37,19 +37,32 @@ Saving a lab mapping is a local preference. If existing renames are available, c
 
 During a registry outage sync can still apply known metadata to the exact route. A Hugging Face lookup in offering details checks a specific declared repository and any reported base. A base repository alone establishes lineage.
 
+## Providers and availability
+
+Open **Providers** to see connection status and deployment counts. **Connected** means LiteLLM recognizes the credential name. Inference has not been tested. **Connect provider** lets you enter a key for storage in LiteLLM or search existing names. Press F2 to look up a name directly. When access is denied, check permissions before changing keys. **Manage connection → Technical details** shows the endpoint, credential names and dependency checks.
+
+**Sync this provider** reads fresh inventory and previews only eligible deployments from that provider. It respects sync exclusions and has the same confirmation and absence checks as full sync.
+
+**Manage connection → Pause provider** affects all clients using the listed deployments. Review the preview before confirming.
+
+- Pausing stops local sync and new registrations, resets absence counts and disables the listed enabled deployments in LiteLLM. This explicit action includes models excluded from sync. Credentials, aliases and exclusions are retained.
+- The preview is limited to visible, recognized, writable routes. Other deployments sharing an alias may keep serving. Models added outside litectl during a pause are not automatically blocked. Review **Finish pausing models** when needed.
+- **Resume provider** offers to enable only previously enabled routes litectl blocked for this pause. It retains pre-existing blocks. Changed or missing routes are skipped and their pause records released after confirmation. Check these manually. LiteLLM cannot distinguish another operator reapplying an identical block to the same row.
+- Changes are verified per deployment. An interrupted operation can leave some routes still serving while sync stays paused. Review pending actions under Deployments, then finish pausing or resume. Back up the local state to preserve the record of which deployments to restore. Earlier local-only disconnects never claim existing blocks.
+
 ## Authoritative sync
 
 On a configured installation, press **1** on launch to preview **Sync all configured models**. This checks eligible deployments using fresh inventory, including those added outside litectl. Choose **Run sync** to apply verified changes or Esc to cancel. Use **Sync selected models** for a subset. Under **All visible deployments**, open a model for sync controls, **Technical details** for IDs and metadata, or **Manage deployment** for naming, availability and removal.
 
-The **Provider suffix** option in **Settings → Sync and display names** controls LiteLLM display names. In the TOML `[sync]` section, `provider_suffix = "always"` adds the provider to every resolved title, for example `Ergo 1.0 · OpenRouter`. Use `provider_suffix = "duplicates"` to label only repeated titles. Case and surrounding whitespace are ignored. Variant labels count, so `Ergo 1.0 (Free)` is distinct from `Ergo 1.0`.
+The **Provider suffix** option in **Settings → Naming** controls LiteLLM display names. In the TOML `[sync]` section, `provider_suffix = "always"` adds the provider to every resolved title, for example `Ergo 1.0 · OpenRouter`. Use `provider_suffix = "duplicates"` to label only repeated titles. Case and surrounding whitespace are ignored. Variant labels count, so `Ergo 1.0 (Free)` is distinct from `Ergo 1.0`.
 
 The comparison includes visible deployments outside the selection, including excluded rows. Only selected, eligible rows change. After adding or removing models or changing the setting, preview a full sync to see which other labels will change.
 
 Known provider fields replace manual edits and restore cleared values. Zero, false and empty effort lists are meaningful. Unknown or invalid values preserve current fields. The confirmed display name is restored, while ordinary sync leaves the public alias, route and credentials alone. Conditional prices, incompatible pricing schedules and expired offers are reported rather than extrapolated. Combined context is the advertised context window. `max_input_tokens` carries that number for discovery. Output limits go to `max_output_tokens` and legacy `max_tokens`. Actual enforcement depends on the gateway and backend.
 
-**Exclude from sync** and **Include in sync** update the local preference for that deployment ID. They leave LiteLLM unchanged and clear absence evidence. Inclusion takes effect at the next sync. **Disconnect** pauses a whole provider without changing its keys. Reconnecting resumes eligible routes and preserves individual exclusions. Credential updates show visible dependencies. Credential deletion remains gated because the pinned API cannot guarantee complete dependency coverage.
+**Exclude from sync** and **Include in sync** update the local preference for that deployment ID. They leave LiteLLM unchanged and clear absence evidence. Inclusion takes effect at the next sync. Credential updates show visible dependencies. Credential deletion remains gated because the pinned API cannot guarantee complete dependency coverage.
 
-**Manage deployment → Remove this deployment** permanently deletes one database deployment. Open it from **Deployments → All visible deployments** and check the exact ID, alias, route, named credential and visible siblings before confirming. This also works for unsupported, excluded and disconnected providers. A team route or router may affect other clients or access rules. The gateway must grant deletion and subsequent read access. For configuration-only models edit LiteLLM's source configuration. Sync cannot delete a model.
+**Manage deployment → Remove this deployment** permanently deletes one database deployment. Open it from **Deployments → All visible deployments** and check the exact ID, alias, route, named credential and visible siblings before confirming. This also works for unsupported, excluded and paused providers. A team route or router may affect other clients or access rules. The gateway must grant deletion and subsequent read access. For configuration-only models edit LiteLLM's source configuration. Sync cannot delete a model.
 
 Only a committed sync advances an absence streak. Default policy is on with a threshold of two. First establish exact eligible presence on a complete fresh listing. Subsequent absences require unique raw IDs, matching total count, an explicit end marker, no positive HTTP Age, and an acceptable change in catalog size. A drop larger than the greater of one or 10% of the previous accepted count is rejected. An observed ineligible row resets the streak. Inconclusive reads cannot advance it. Among the built-ins only OpenRouter declares a completeness contract. Even there, cached or partial responses stay warning-only. A manually enabled row needs renewed exact presence. A returning model stays blocked until explicitly enabled. No automatic deletion.
 
@@ -71,7 +84,11 @@ After a timeout or interruption check `litectl status` and **Deployments → Rev
 
 A local lock prevents overlapping commits sharing a data directory. It cannot exclude changes from another machine or the LiteLLM GUI. LiteLLM's pinned API has no verified conditional PATCH. Avoid concurrent edits. Use one authoritative data directory per gateway. The installer coordinates binary replacement with local mutations. Restart an open console after an upgrade.
 
-**Settings → Schedule and cron status** shows the account, command and current status. The default proposal is 03:00 daily in the host timezone. No job is installed until confirmed. Environment references for management and protected catalogs must be available in cron separately. Avoid secrets in the job. When crontab is unavailable, schedule the displayed command through your own scheduler.
+**Settings → Synchronization → Automatic sync** checks this account’s actual crontab. The parent view shows saved preferences. **Change schedule** offers hourly, every 6 or 12 hours starting at midnight, daily at a local time, weekly by day and time, or a custom five-field cron expression. Enter times as `HH:mm`. Confirming a schedule enables the job. **Technical details** shows the command and account. If crontab access fails, **Preview schedule** displays a manual command without saving changes.
+
+**Settings → LiteLLM connection** lets you test access or rotate the management key without changing the gateway. **Maintenance** contains diagnostics, cache controls and resolved paths. In **Appearance**, use arrows to preview, Enter to save and Esc to cancel. **About and updates** shows version information and automatic check preferences.
+
+The default proposal is 03:00 daily in the host timezone. No job is installed until confirmed. Environment references for management and protected catalogs must be available in cron separately. Avoid secrets in the job. When crontab is unavailable, schedule the displayed command through your own scheduler.
 
 ```cron
 0 3 * * * '/opt/litectl/litectl' sync --config '/opt/litectl/settings.toml'

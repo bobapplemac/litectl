@@ -87,6 +87,11 @@ internal sealed partial class Tui
     private void Finished(Outcome[] results)
     {
         Reload();
+        if (results is [{ Success: true } single])
+        {
+            nav.Notice = single.Result;
+            return;
+        }
         nav.Message($"{results.Count(r => r.Success)} succeeded · {results.Count(r => !r.Success)} failed",
             results.SelectMany(OutcomeLines).ToArray());
     }
@@ -107,7 +112,7 @@ internal sealed partial class Tui
             {
                 Reload();
                 nav.Push(() => new("Route already registered",
-                    [new("open", "Review existing deployment", () => Inspect(existing)), new("back", "Back", nav.Back)],
+                    [new("open", "Review existing deployment", () => Inspect(existing))],
                     [preview.Problem!, existing]));
                 return;
             }
@@ -226,18 +231,19 @@ internal sealed partial class Tui
             }), null, "Space / Enter toggle   F2 review   / search   Esc back", Review));
     }
 
-    private void PreviewSync(IReadOnlySet<string>? selection)
+    private void PreviewSync(IReadOnlySet<string>? selection, string? provider = null)
     {
         var manager = Management();
         if (selection?.Count == 0) { nav.Message("Sync", "No deployments included in this sync."); return; }
-        Run("Reading live catalogs for preview", ct => manager.Sync(true, selection, ct), preview =>
+        Run("Reading live catalogs for preview", ct => manager.Sync(true, selection, ct, providerId: provider), preview =>
         {
             if (preview.Length == 0) { nav.Message("Sync", "No models included in sync."); return; }
             var scopeIds = preview.Where(p => p.Success).Select(p => p.Target).ToHashSet();
             var lines = SyncLines(preview);
             if (preview.All(p => !p.Success)) { nav.Message("Sync unavailable", lines); return; }
-            nav.Confirm($"Sync {scopeIds.Count} models?", lines, "Run sync",
-                () => Run("Synchronizing models", ct => manager.Sync(false, scopeIds, ct, preview), results =>
+            string scope = provider == null ? "" : " on " + files.Providers[provider].Definition.DisplayName;
+            nav.Confirm($"Sync {scopeIds.Count} {(scopeIds.Count == 1 ? "model" : "models")}{scope}?", lines, "Run sync",
+                () => Run("Synchronizing models", ct => manager.Sync(false, scopeIds, ct, preview, provider), results =>
                 {
                     Reload();
                     var all = results.Concat(preview.Where(p => !p.Success)).ToArray();
@@ -260,7 +266,7 @@ internal sealed partial class Tui
                      "Keep LiteLLM unchanged. A visible route stays excluded until you include it."],
                     "Clear history", () => Run("Verifying current state",
                         ct => manager.ResetHistory(pair.Key, history, current, ct),
-                        message => { Reload(); nav.Message("History cleared", message); }, FailedWrite));
+                        message => { Reload(); nav.Notice = message; }, FailedWrite));
             })).Concat(state.Pending.Select(pair => new Choice(pair.Key, $"{pair.Value.Action}   {pair.Value.Provider}   {pair.Value.Target}", () =>
         {
             var p = pair.Value;

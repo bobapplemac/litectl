@@ -30,8 +30,8 @@ Running `litectl` opens the console. With no configured connection, guide the op
 | --- | --- |
 | Models | Search across providers by canonical name, original ID or alias. Browse by lab or provider, filter by connection, capabilities, price and context. Open one model, compare offerings, open details, then add or connect. |
 | Deployments | Search every visible deployment. Filter by provider or sync status. Inspect metadata and availability, preview sync, include or exclude a row, review canonical names individually or in bulk, enable, disable or remove by ID. |
-| Providers | Discover named credentials, connect or update a key, validate access, browse a catalog, refresh, review associated deployments or disconnect. |
-| Settings | Connection, schedule, synchronization policy, caches, identity decisions, appearance, diagnostics, updates and revision information. |
+| Providers | Show connection status and model counts. Browse models, inspect deployments, sync one provider, manage credentials, refresh its catalog or pause and resume. |
+| Settings | LiteLLM connection, Synchronization, Naming, Appearance, Maintenance, About and updates. Use current values, preview colors before saving and show technical paths under Maintenance. Provider suffix belongs under Naming. |
 
 With a configured gateway open Deployments and focus **Sync all configured models**. It previews current inventory with the same eligibility rules as CLI sync. Require confirmation before writing. Summarize unchanged models and group duplicate notices. Keep filters together and show pending actions only when relevant. On a deployment show the alias, availability, sync status and actionable warnings. Put metadata and identifiers in Technical details and less frequent actions in Manage deployment.
 
@@ -39,7 +39,7 @@ Keep the Models tab model-centric. Offer search, browsing by provider or lab and
 
 ## 3. Providers and credentials
 
-Embed OpenRouter, Openference, AI/ML API and OpenUncensored. Each ordinary provider must be addable through JSON/JSONC without recompilation. Read definitions into an immutable snapshot per operation. External files replace embedded definitions completely by ID. Duplicate or invalid identifiable overrides disable that provider with an error. If identity cannot be recovered, stop reconciliation safely. Removing an override restores the default. Disabling or removing a definition suspends its reconciliation and leaves registered deployments untouched. This differs from explicit disconnect.
+Embed OpenRouter, Openference, AI/ML API and OpenUncensored. Each ordinary provider must be addable through JSON/JSONC without recompilation. Read definitions into an immutable snapshot per operation. External files replace embedded definitions completely by ID. Duplicate or invalid identifiable overrides disable that provider with an error. If identity cannot be recovered, stop reconciliation safely. Removing an override restores the default. Disabling or removing a definition suspends its reconciliation and leaves registered deployments untouched. This differs from explicit provider pause.
 
 ### Manifest contract
 
@@ -55,7 +55,7 @@ Discover LiteLLM named credentials on startup where permitted. Show each provide
 
 - If listing is denied, try authorized by-name checks for known names. Report denied or untested separately from absent. Never prompt to replace a credential merely because it could not be read. Ambiguous names require operator selection. A public catalog response, a masked named lookup and successful inference establish different facts. Never run inference probes during discovery or diagnostics.
 - Connect using an existing name or masked key input to create a named credential in LiteLLM. Verify by name. Updating an existing credential is a separate confirmed action with a dependency preview. A masked read verifies the name only. Report unverified key changes honestly. Never persist provider keys locally.
-- Disconnect shows affected deployments and pauses sync for the provider locally after rechecking the targets. Preserve credentials, routes and individual exclusions. Clear absence evidence and remember the pause across rediscovery. Explicit reconnection resumes sync for eligible deployments.
+- Pause is a confirmed provider-wide availability action. Preview visible recognized writable models by ID including excluded routes. Stop sync and registrations, clear absence evidence, retain credentials and exclusions, block enabled deployments individually and verify each write. Persist ownership by provider, ID and routing fingerprint. Resume only on explicit confirmation. Restore only verified blocks from this pause and preserve earlier blocks. Do not enable changed or missing routes. If interrupted, keep sync paused, recover pending writes and let the operator review remaining models. Outside additions are not blocked automatically.
 - Credential deletion requires separate confirmation. Include every visible dependency in checks. Refuse when dependencies exist or coverage is uncertain. Never delete a credential as part of deployment removal.
 - Prefer public catalogs. For protected catalogs use a separate environment secret scoped to the intended origin when the gateway exposes only masked values. Support bearer or a designated key header. Never use the management token or try another identity after denial.
 
@@ -117,7 +117,7 @@ Each sync reads the current LiteLLM inventory. A deployment's creator has no bea
 | --- | --- |
 | Included | Unambiguous supported global database deployment with sync enabled. Include by default, even on a new installation or if created in LiteLLM. |
 | Excluded | Explicit local opt-out. Skip metadata and availability changes until the operator includes the deployment again. |
-| Paused | Provider disconnected, definition unavailable for an established route, or sync disabled. Resume only after the cause is resolved. |
+| Paused | Provider paused, definition unavailable for an established route, or sync disabled. Resume only after the cause is resolved. |
 | Unsupported | Unsupported scope, configuration-only, generated, unknown or ambiguous routing. Show the reason. |
 | Review | Pending write, conflicting history or changed routing identity. Resolve before automatic changes. |
 
@@ -129,7 +129,7 @@ Keep local history and exclusions scoped to gateway and concrete deployment ID. 
 - **Review canonical name and alias.** Optional for included deployments, individually or in a batch. Show old and proposed names, exact route, metadata changes, billing impact, conflicts and possible broken downstream references. Check existing and proposed aliases for collisions. Require explicit approval. Skip unsafe changes. Never delete and recreate to rename. Verify the original ID, credential and route survived. Declining a rename has no effect on sync eligibility.
 - **Exclude or include.** Recheck the deployment under the local lock. Toggle only the local preference. Leave the alias, display title, serving metadata, routing, block status, named credential and saved identity decisions intact. Clear absence history. Require neither a catalog fetch nor a gateway write. Inclusion takes effect at the next sync.
 - **Enable or disable.** Target one recognized deployment by ID, including an excluded one. Preserve its sync preference. Respect manual blocks. After a manual enable, reset absence history and require renewed exact presence before automatic blocking.
-- **Remove.** Allow any visible database deployment the key can delete, regardless of provider, origin, sync preference, team or connection. Require interactive confirmation of one ID. Show its alias, route, retained credential, relevant team or router warnings and siblings, including team public aliases. Check current inventory and reread the target before deletion. Require acknowledgement of the exact ID, absence from fresh inventory and targeted reads, and preservation of siblings. Recheck a previously verifiable credential. Resolve pending writes first. Explain how to remove configuration-only models at their source. No cron, sync, exclusion or disconnect path can delete a model.
+- **Remove.** Allow any visible database deployment the key can delete, regardless of provider, origin, sync preference, team or connection. Require interactive confirmation of one ID. Show its alias, route, retained credential, relevant team or router warnings and siblings, including team public aliases. Check current inventory and reread the target before deletion. Require acknowledgement of the exact ID, absence from fresh inventory and targeted reads, and preservation of siblings. Recheck a previously verifiable credential. Resolve pending writes first. Explain how to remove configuration-only models at their source. No cron, sync, exclusion or provider pause path can delete a model.
 
 ### Write protocol
 
@@ -145,7 +145,8 @@ TUI sync, CLI sync and cron share one reconciliation path. The TUI can scope syn
 | --- | --- |
 | Browse, search or refresh catalogs | May refresh disposable cache. Never changes sync preferences, absence evidence or LiteLLM. |
 | Add or rename | Write only the selected and approved plan. No absence counting. |
-| Include, exclude or disconnect | Save local settings or evidence only. Never change LiteLLM. |
+| Pause or resume | Explicitly confirmed serving changes for verified provider deployments and local sync preferences. |
+| Include or exclude | Save local settings or evidence only. Never change LiteLLM. |
 | Sync preview or `sync --dry-run` | Read current sources and project metadata and block decisions in memory. Only produce the requested output and stderr diagnostics. No gateway or filesystem writes, including logs or lock files. |
 | Committed sync | Apply verified metadata deltas and evaluate the absence policy once per selected deployment. Never add, rename a public alias, delete, enable or change a sync preference. |
 
@@ -212,7 +213,7 @@ A provider manifest's sync settings override the global absence policy and thres
 
 ### Cron
 
-Offer setup during first run and change or removal in Settings. Show the account, executable, config path and proposed schedule before consent. Use the same runtime account as the TUI. The job runs `litectl sync` with absolute, safely quoted executable and configuration paths. Validate the schedule as time fields only. Never put secrets in the job. Flag environment references that need separate provisioning for cron.
+Offer setup during first run and change or removal in Settings. Support hourly, 6-hour, 12-hour, daily and weekly local-time presets and custom cron. Show the installed status separately from saved preferences. When cron is unavailable, allow manual schedule preview only. Show the account, executable, config path and proposed schedule before consent. Use the same runtime account as the TUI. The job runs `litectl sync` with absolute, safely quoted executable and configuration paths. Validate the schedule as time fields only. Never put secrets in the job. Flag environment references that need separate provisioning for cron.
 
 Manage only the entry identified by this installation and configuration. Preserve unrelated jobs and prevent duplicates. No automatic crontab changes when loading settings. Show actual installation status and any mismatch with saved preferences. On missing cron or failure, explain manual setup and never report an uninstalled job as active.
 
@@ -277,7 +278,7 @@ Use sanitized fixtures, fake HTTP and temporary directories. Test behavior and o
 | Identity refresh, expired free rate, malformed schedule | Keep public names stable pending approval. Never guess replacement prices or write a partial schedule. |
 | Search for a model with digits, switch tabs, resize and return | Exact selection and query survive. Numeric shortcuts never interrupt search or bypass confirmation. |
 | Enter a key, cancel, restart offline | No secret in logs, cache or navigation history. Cached data is labeled and read-only for browsing. |
-| Discover, disconnect, restart, reconnect | Sync defaults on for supported deployments from any source. Preserve deliberate exclusions. Never reconnect silently or delete a credential. |
+| Discover, pause, restart, resume | Sync defaults on for supported deployments from any source. Preserve deliberate exclusions. Never reconnect silently or delete a credential. |
 | Review multiple names with one conflict | Preview all changes. Rename only approved, verified targets in place. Preserve other rows and credentials. |
 | Edit, clear, sync and exclude | Restore known values until excluded. Preserve unknowns. Respect false, zero and empty lists. A repeated unchanged sync sends no PATCH. |
 | Esc on each root, deep search and edit | Default to Cancel. Q quits outside text input. Breadcrumbs track each tab’s navigation stack. Editing the lab preserves the rest of the model. |

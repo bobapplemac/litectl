@@ -223,12 +223,12 @@ public class AutomaticSyncTests : ManagerTests
         Gateway.Add("a");
         Gateway.Add("b", "b");
         await Manager.SetSync(Bind("a"), false, default);
-        var disconnect = await Manager.Connection("openrouter", "openrouter", ConnectionAction.Disconnect, default);
-        Assert.Equal("b", Assert.Single(disconnect.Affected).Id);
+        var disconnect = await Manager.Connection("openrouter", "openrouter", ConnectionAction.Pause, default);
+        Assert.Equal(2, disconnect.Affected.Length);
         Assert.All(await Manager.Connect(disconnect, null, default), r => Assert.True(r.Success));
         Gateway.Add("c", "c");
         Assert.Empty(await Manager.Sync(false, null, default));
-        var link = await Manager.Connection("openrouter", "openrouter", ConnectionAction.Associate, default);
+        var link = await Manager.Connection("openrouter", "openrouter", ConnectionAction.Resume, default);
         await Manager.Connect(link, null, default);
         var result = await Manager.Sync(false, null, default);
         Assert.Equal(["b", "c"], result.Select(r => r.Target).Order().ToArray());

@@ -3,7 +3,7 @@ using XenoAtom.Terminal;
 
 namespace Litectl.ConsoleUI;
 
-internal sealed record Choice(string Id, string Label, Action Open, string? Keywords = null, Action? Toggle = null);
+internal sealed record Choice(string Id, string Label, Action Open, string? Keywords = null, Action? Toggle = null, bool Warning = false);
 
 internal sealed record View(string Title, IEnumerable<Choice> Choices, IEnumerable<string>? Lines = null,
     string? Hint = null, Action? Apply = null, string? Crumb = null);
@@ -20,6 +20,7 @@ internal sealed class Page(Func<View> content, bool results = false, bool confir
         label = Title(view);
         return view;
     }
+    public bool PreviewColor { get; set; }
     public bool Results { get; } = results;
     public bool Confirm { get; } = confirm;
     public bool Searching { get; set; } = results;
@@ -165,7 +166,7 @@ internal sealed class Navigation(params Page[] roots)
     }
 
     public void Message(string title, params string[] lines) =>
-        Push(() => new(title, [new("back", "Back", Back)], lines));
+        Push(() => new(title, [], lines, "PgUp / PgDn scroll   Esc back   Q quit"));
 
     public void Confirm(string title, string[] details, string action, Action accept, Choice? alternative = null)
     {
@@ -276,6 +277,7 @@ internal sealed class Navigation(params Page[] roots)
             page.Scroll = Math.Clamp(page.Scroll + (key.Code == TerminalKey.PageDown ? step : -step), 0, MaxScroll);
         }
         else if (key.Code == TerminalKey.F2) view.Apply?.Invoke();
+        else if (key.Code == TerminalKey.Enter && !page.Searching && n == 0) Back();
         else if (key.Code == TerminalKey.Enter && n > 0) choices[page.Index].Open();
         else if (!page.Searching && key.Text == " " && !key.Paste && n > 0) choices[page.Index].Toggle?.Invoke();
         else if (!page.Confirm && !page.Searching && !key.Paste && key.Text is [>= '1' and <= '9'])

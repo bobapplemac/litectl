@@ -33,6 +33,7 @@ internal static class Frame
         int width = columns - 4;
         var screen = new string[rows];
         Array.Fill(screen, "");
+        if (nav.Page.PreviewColor && nav.Page.Selection is { } preview) color = preview;
         int code = color switch { "green" => 32, "yellow" => 33, "blue" => 34, "magenta" => 35, "white" => 37, _ => 36 };
         string accent = Environment.GetEnvironmentVariable("NO_COLOR") == null ? $"\x1b[{code}m" : "";
         const string margin = "  ";
@@ -82,18 +83,19 @@ internal static class Frame
             nav.Visible = Math.Max(1, end - r);
             page.Top = Math.Clamp(page.Top, Math.Max(0, page.Index - nav.Visible + 1), page.Index);
             page.Top = Math.Min(page.Top, Math.Max(0, n - nav.Visible));
-            if (n == 0) Line(r, "No matches", Dim);
+            if (n == 0 && page.Searching) Line(r, "No matches", Dim);
             for (int i = 0; i < nav.Visible && i + page.Top < n; i++)
             {
                 bool focus = page.Index == i + page.Top;
                 string number = page.Searching || page.Confirm ? "" : i < 9 ? $"{i + 1}  " : "   ";
-                Line(r++, (focus ? "> " : "  ") + number + choices[i + page.Top].Label, focus ? Bold + accent : "");
+                Line(r++, (focus ? "> " : "  ") + number + choices[i + page.Top].Label, focus ? Bold + accent : choices[i + page.Top].Warning && accent != "" ? "\x1b[33m" : "");
             }
             footer = page.Confirm ? "Up/Down select   Enter confirm   Esc cancel   Q quit"
                 : page.Searching ? "Type to filter   Enter open   Esc clear/back   Tab switch"
                 : nav.AtRoot ? "1-9 / Enter   / search   Tab / Shift+Tab   Esc confirm quit   Q quit"
                 : "1-9 choose   / search   Enter open   Esc back   Tab switch   Q quit";
-            if (view.Hint != null && !page.Searching) footer = view.Hint;
+            if (n == 0 && !page.Searching) footer = "Enter / Esc back   Q quit";
+            if (view.Hint != null && (!page.Searching || view.Apply != null)) footer = view.Hint;
             if (n > nav.Visible) footer = $"{page.Index + 1}/{n}   " + footer;
         }
 

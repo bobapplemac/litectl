@@ -34,9 +34,9 @@ internal sealed partial class Tui
 
     private void Setup() => Setup(returnToOffering: false);
 
-    private void Setup(bool returnToOffering)
+    private void Setup(bool returnToOffering, bool keyOnly = false)
     {
-        nav.Ask("LiteLLM gateway URL", settings.Gateway, url =>
+        void Connect(string url)
         {
             var proposed = settings.With("litellm.base_url", url.Trim());
             nav.Ask("Dedicated management key", "", value =>
@@ -54,13 +54,19 @@ internal sealed partial class Tui
                 {
                     settings = next;
                     offline = false;
+                    if (keyOnly)
+                    {
+                        Reload(start: true);
+                        nav.Notice = "Management key saved · gateway access verified";
+                        return;
+                    }
                     if (!returnToOffering) ResetPages();
                     Reload(start: true);
                     nav.Push(() => new("Connected to LiteLLM",
                         [
                             .. returnToOffering ? new[] { new Choice("return", "Return to selected offering", nav.Back) } : [],
                             new("review", "Review deployments and sync", () => { nav.Back(); nav.Go(DeploymentsTab); nav.Root(); }),
-                            new("cron", "Set up daily sync", Schedule),
+                            new("cron", "Set up automatic sync", Schedule),
                             new("browse", "Browse models", () => { nav.Back(); nav.Go(ModelsTab); nav.Root(); })
                         ],
                         [$"{count} deployments visible · supported providers sync by default",
@@ -70,7 +76,10 @@ internal sealed partial class Tui
             }, true, "Send only to " + proposed.Gateway,
                 "Use a dedicated key or ${VARIABLE}. Input is masked.",
                 "Enter tests read access and saves private settings on success.");
-        }, false, "Use HTTPS or a trusted private HTTP address.", "Changing the gateway requires entering its own key.");
+        }
+        if (keyOnly) Connect(settings.Gateway);
+        else nav.Ask("LiteLLM gateway URL", settings.Gateway, Connect, false,
+            "Use HTTPS or a trusted private HTTP address.", "Changing the gateway requires entering its own key.");
     }
 
     private void ResetPages()
@@ -82,49 +91,83 @@ internal sealed partial class Tui
         }
     }
 
-    private View Preferences() => new($"Settings   ·   litectl {Program.Revision}",
-        [
-            new("connection", settings.Configured ? "Change gateway or key" : "Connect to LiteLLM", Setup),
-            new("offline", offline ? "Go online" : "Work offline", () =>
-            {
-                if (!offline) Offline();
-                else { offline = false; Reload(start: true); }
-            }),
-            new("schedule", "Schedule and cron status", Schedule),
-            new("sync", "Sync and display names", Policy),
-            new("cache", "Catalog cache", CacheMenu),
-            new("color", "Appearance", () => nav.Push(() => new("Accent color",
-                new[] { "cyan", "blue", "magenta", "green", "yellow", "white" }.Select(color =>
-                    new Choice(color, color + (color == settings.Accent ? "   current" : ""), () => Change("appearance.accent", color)))))),
-            new("identity", "Naming", Naming),
-            new("doctor", "Read-only diagnostics", Diagnostics),
-            new("updates", "Updates and revision", UpdateMenu)
-        ], [settings.Configured ? settings.Gateway : "No gateway configured", settings.FilePath]);
+    private static string OnOff(bool enabled) => enabled ? "On" : "Off";
 
-    private void Policy()
+    private static string Age(DateTimeOffset? timestamp)
     {
-        nav.Push(() => new("Sync settings",
-            [
-                new("suffix", "Provider suffix   " + (settings.ProviderSuffix == "always" ? "Every model" : "Duplicate titles only"),
-                    () => nav.Push(() => new("Provider suffix",
-                    [
-                        new("always", "Every model (default)", () => Change("sync.provider_suffix", "always")),
-                        new("duplicates", "Duplicate titles only", () => Change("sync.provider_suffix", "duplicates"))
-                    ], ["Example   Ergo 1.0 · OpenRouter", "Applies to shared LiteLLM display names on the next sync.",
-                        "Current   " + (settings.ProviderSuffix == "always" ? "Every model" : "Duplicate titles only")]))),
-                new("enable", settings.AutoDisable ? "Turn automatic disabling off" : "Turn automatic disabling on",
-                    () => Change("sync.auto_disable_missing_models", !settings.AutoDisable)),
-                new("threshold", $"Confirmations   {settings.Threshold}", () => Number("sync.missing_model_confirmations", "Confirmations (2–100)"))
-            ],
-            ["Only verified complete, fresh catalogs qualify. Manual enable resets history.",
-                .. files.Providers.Values.Select(v =>
+        if (timestamp == null) return "never";
+        var age = DateTimeOffset.UtcNow - timestamp.Value;
+        return age.TotalMinutes < 1 ? "just now" : age.TotalHours < 1 ? $"{(int)age.TotalMinutes} min ago"
+            : age.TotalDays < 1 ? $"{(int)age.TotalHours} h ago" : $"{(int)age.TotalDays} d ago";
+    }
+
+    private string GatewayStatus() => offline ? "Offline" : online ? "Connected" : gatewayError != null ? "Needs attention" : "Checking";
+
+    private View Preferences() => new("Settings",
+        [
+            new("connection", "LiteLLM connection", GatewayMenu),
+            new("sync", "Synchronization", Policy),
+            new("identity", "Naming", Naming),
+            new("color", "Appearance", Appearance),
+            new("maintenance", "Maintenance", Maintenance),
+            new("updates", "About and updates", UpdateMenu)
+        ], [settings.Configured ? $"{settings.Gateway} · {GatewayStatus()}" : "No gateway configured"]);
+
+    private void GatewayMenu() => nav.Push(() =>
+    {
+        List<Choice> choices = [];
+        if (settings.Configured && !offline)
+            choices.Add(new("test", "Test connection", () => Run("Checking LiteLLM read access",
+                ct => api.Inventory(ct), rows => { Reload(); nav.Notice = $"Connected · {rows.Count} visible deployments"; })));
+        choices.Add(new("setup", settings.Configured ? "Change gateway" : "Connect to LiteLLM", Setup));
+        if (settings.Configured)
+            choices.Add(new("key", "Update management key", () => Setup(false, keyOnly: true)));
+        choices.Add(new("offline", offline ? "Go online" : "Work offline", () =>
+        {
+            if (!offline) Offline();
+            else { offline = false; Reload(start: true); }
+        }));
+        return new("LiteLLM connection", choices, [settings.Configured ? $"{settings.Gateway} · {GatewayStatus()}" : "No gateway configured"]);
+    });
+
+    private void Appearance()
+    {
+        nav.Push(() => new("Appearance", new[] { "cyan", "blue", "green", "yellow", "magenta", "white" }
+            .Select(color => new Choice(color, color + (color == settings.Accent ? "   current" : ""),
+                () => Change("appearance.accent", color))), ["Accent color · move to preview, Enter to save, Esc to cancel."]));
+        nav.Page.Selection = settings.Accent;
+        nav.Page.PreviewColor = true;
+    }
+
+    private void Maintenance() => nav.Push(() => new("Maintenance",
+        [
+            .. offline || !settings.Configured ? Array.Empty<Choice>() : [new("doctor", "Run diagnostics", Diagnostics)],
+            .. offline ? Array.Empty<Choice>() : [new("refresh", "Refresh all catalogs", () => Refresh("*"))],
+            new("cache", "Catalog cache", CacheMenu),
+            new("files", "Files and directories", () => nav.Message("Files and directories",
+                $"Executable      {Environment.ProcessPath}", $"Configuration   {settings.FilePath}",
+                $"State           {settings.StateFile}", $"Cache           {settings.Cache}",
+                $"Providers       {settings.Providers}", $"Logs            {Path.Combine(settings.DirectoryPath, "logs")}"))
+        ], offline ? ["Offline · go online under LiteLLM connection for network checks."] : null));
+
+    private void Policy() => nav.Push(() => new("Synchronization",
+        [
+            new("schedule", $"Automatic sync           {(settings.Get<bool>("schedule.enabled") ? Cron.Describe(settings.Schedule) : "Off")}", Schedule),
+            new("enable", $"Disable missing models   {OnOff(settings.AutoDisable)}",
+                () => Change("sync.auto_disable_missing_models", !settings.AutoDisable)),
+            new("threshold", $"Missing confirmations    {settings.Threshold}",
+                () => Number("sync.missing_model_confirmations", "Confirmations (2–100)")),
+            new("providers", "Provider policies", () => nav.Message("Provider policies",
+                ["Only verified complete, fresh catalogs qualify. Manual enable resets history.",
+                 .. files.Providers.Values.Select(v =>
                 {
                     var p = v.Definition;
-                    var mode = !p.Enabled || !p.Sync.Enabled || !(p.Sync.AutoDisableMissingModels ?? settings.AutoDisable)
-                        ? "off" : p.Catalog.Completeness == null ? "warning only" : $"requires {p.Sync.MissingModelConfirmations ?? settings.Threshold} complete absences";
+                    var mode = !p.Enabled || !p.Sync.Enabled || state.For(p).Disconnected ? "paused"
+                        : !(p.Sync.AutoDisableMissingModels ?? settings.AutoDisable) ? "off"
+                        : p.Catalog.Completeness == null ? "warning only" : $"requires {p.Sync.MissingModelConfirmations ?? settings.Threshold} complete absences";
                     return $"{p.DisplayName}   {mode}";
-                })]));
-    }
+                })]))
+        ], ["Saved preferences · open Automatic sync to check the installed job."]));
 
     private void Number(string key, string label) => nav.Ask(label, settings.Get<int>(key).ToString(), input =>
     {
@@ -134,7 +177,6 @@ internal sealed partial class Tui
 
     private void CacheMenu() => nav.Push(() => new("Catalog cache",
         [
-            new("refresh", "Refresh catalogs", () => Refresh("*")),
             new("interval", $"Refresh interval   {settings.CacheLifetime.TotalHours} hours",
                 () => Number("cache.refresh_interval_hours", "Hours between refreshes (1–8760)"))
         ],
@@ -143,7 +185,7 @@ internal sealed partial class Tui
 
     private void Refresh(string id)
     {
-        if (offline) throw new ConfigurationError("Go online in Settings to refresh.");
+        if (offline) throw new ConfigurationError("Go online under Settings > LiteLLM connection to refresh.");
         Reload(refresh: id);
     }
 
@@ -152,7 +194,13 @@ internal sealed partial class Tui
         var original = settings;
         var next = settings.With(key, value);
         Run("Saving settings", async ct => { await Save(original, next, ct); return next; },
-            updated => { settings = updated; Reload(); nav.Notice = "Settings saved"; });
+            updated =>
+            {
+                settings = updated;
+                Reload();
+                if (key is "appearance.accent" or "sync.provider_suffix") nav.Back();
+                nav.Notice = "Settings saved";
+            });
     }
 
     private static async Task Save(Settings previous, Settings next, CancellationToken token)
@@ -177,19 +225,27 @@ internal sealed partial class Tui
         Run("Reading this account's crontab", Cron.Read, current =>
         {
             string status = Cron.Status(settings, binary, current);
-            nav.Push(() => new("Cron   ·   " + status,
-                [
-                    new("install", "Install or replace job", () => PreviewCron(settings.Schedule, true)),
-                    new("custom", "Change schedule", () => nav.Ask("Five numeric cron fields", settings.Schedule, s => PreviewCron(s, true))),
-                    new("remove", "Remove this job", () => PreviewCron(settings.Schedule, false))
-                ], [Cron.Command(settings, binary), "Account " + Environment.UserName + " · local time"]));
+            var owner = nav.Page;
+            var original = settings;
+            var choices = new List<Choice>();
+            if (status != "Installed")
+                choices.Add(new("install", $"Enable {Cron.Describe(original.Schedule)}", () => PreviewCron(original.Schedule, true)));
+            choices.Add(new("custom", "Change schedule", () => ScheduleChoices(original.Schedule, s => PreviewCron(s, true))));
+            if (status != "Off")
+                choices.Add(new("remove", "Disable automatic sync", () => PreviewCron(original.Schedule, false)));
+            choices.Add(new("details", "Technical details", () => nav.Message("Technical details",
+                Cron.Command(original, binary), "Account   " + Environment.UserName + " · local time")));
+            nav.Push(() => new("Automatic sync", choices,
+                [$"Cron job   {status}", "Saved schedule   " + Cron.Describe(original.Schedule) + " · local time"]));
 
             void PreviewCron(string schedule, bool install)
             {
-                var previous = settings;
+                var previous = original;
                 var proposed = previous.With("schedule.cron", schedule).With("schedule.enabled", install);
                 nav.Confirm(install ? "Install cron job?" : "Remove cron job?",
-                    [$"Account   {Environment.UserName} · local time", Cron.Command(proposed, binary),
+                    [$"Account   {Environment.UserName} · local time",
+                     install ? Cron.Describe(proposed.Schedule) : "Remove only this configuration’s scheduled job.",
+                     Cron.Command(proposed, binary),
                      "Provision any required environment variables separately for cron."],
                     install ? "Install job" : "Remove job", () => Run("Writing and verifying crontab", async token =>
                     {
@@ -198,9 +254,21 @@ internal sealed partial class Tui
                         await Cron.Install(proposed, binary, current, token);
                         proposed.Save();
                         return proposed;
-                    }, updated => { settings = updated; nav.Back(); Schedule(); }));
+                    }, updated => { settings = updated; nav.PopTo(owner); nav.Notice = install ? "Schedule installed and verified" : "Automatic sync disabled"; }));
             }
-        }, e => nav.Message("Cron unavailable", Problems.Describe(e), "Manual job for " + Environment.UserName,
-            Cron.Command(settings, binary), "Provision required environment variables separately for cron."));
+        }, e =>
+        {
+            void Manual(string schedule) => nav.Message("Manual cron job",
+                "No changes made. Check for an existing job before installing manually.",
+                $"Account   {Environment.UserName} · local time · {Cron.Describe(schedule)}",
+                Cron.Command(settings.With("schedule.cron", schedule), binary),
+                "Provision required environment variables separately for cron.");
+            nav.Push(() => new("Automatic sync",
+                [
+                    new("preview", "Preview schedule", () => ScheduleChoices(settings.Schedule, Manual, manual: true)),
+                    new("show", "Show saved cron command", () => Manual(settings.Schedule))
+                ], ["Cron status unavailable · " + Problems.Describe(e),
+                    "Preview only. No job will be installed or changed."]));
+        });
     }
 }

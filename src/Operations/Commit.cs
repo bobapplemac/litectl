@@ -56,7 +56,8 @@ internal sealed partial class Manager
         var history = plan.History;
         var create = plan.Kind == ActionKind.Add;
         var remove = plan.Kind == ActionKind.Remove;
-        var block = plan.Kind is ActionKind.Enable or ActionKind.Disable or ActionKind.AutoDisable;
+        var providerChange = plan.Kind is ActionKind.PauseModel or ActionKind.ResumeModel;
+        var block = providerChange || plan.Kind is ActionKind.Enable or ActionKind.Disable or ActionKind.AutoDisable;
         if (state.Pending.ContainsKey(id)) throw new ConfigurationError("Review the pending write before continuing.");
 
         settings.CheckCurrent();
@@ -65,7 +66,7 @@ internal sealed partial class Manager
         if (!remove)
         {
             var provider = Enabled(files, plan.Provider);
-            string scope = plan.Kind is ActionKind.Enable or ActionKind.Disable
+            string scope = providerChange || plan.Kind is ActionKind.Enable or ActionKind.Disable
                 ? Disk.Hash(provider.Unresolved) : api.CatalogScope(provider);
             if (scope != plan.Scope) throw new ConfigurationError(Changed);
         }
@@ -103,8 +104,8 @@ internal sealed partial class Manager
             }
             else
             {
-                var bound = routes.Bind(current);
-                var manualBlock = plan.Kind is ActionKind.Enable or ActionKind.Disable;
+                var bound = providerChange ? routes.BindForPause(current) : routes.Bind(current);
+                var manualBlock = providerChange || plan.Kind is ActionKind.Enable or ActionKind.Disable;
                 if (bound.Provider?.Id != plan.Provider || !(manualBlock ? bound.CanToggle : bound.Included))
                     throw new ConfigurationError(Changed);
             }
@@ -177,6 +178,9 @@ internal sealed partial class Manager
 
     private void Complete(State state, Pending pending)
     {
+        if (pending.Action == ActionKind.PauseModel)
+            state.ProviderBlocks[pending.Target] = new(pending.Provider, pending.Fingerprint!);
+        if (pending.Action == ActionKind.ResumeModel) state.ProviderBlocks.Remove(pending.Target);
         if (pending.Action == ActionKind.Remove)
             state.Forget(pending.Target);
         else if (pending.History is { } history)

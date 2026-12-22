@@ -5,6 +5,33 @@ namespace Litectl;
 
 internal static class Cron
 {
+    public static string At(string time, int? day)
+    {
+        if (!TimeOnly.TryParseExact(time.Trim(), "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var start)
+            || day is < 0 or > 6) throw new ConfigurationError("Use a valid time from 00:00 to 23:59.");
+        return $"{start.Minute} {start.Hour} * * {day?.ToString(CultureInfo.InvariantCulture) ?? "*"}";
+    }
+
+    public static string StartTime(string expression)
+    {
+        var fields = expression.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return fields.Length == 5 && Number(fields[0], out int minute) && Number(fields[1], out int hour)
+            ? $"{hour:00}:{minute:00}" : "03:00";
+    }
+
+    public static string Describe(string expression)
+    {
+        var fields = expression.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (fields is ["0", "*", "*", "*", "*"]) return "Hourly";
+        if (fields is ["0", "*/6" or "*/12", "*", "*", "*"]) return $"Every {fields[1][2..]} hours";
+        if (fields is [_, _, "*", "*", var day] && Number(fields[0], out _) && Number(fields[1], out _))
+        {
+            if (day == "*") return "Daily at " + StartTime(expression);
+            if (Number(day, out int n)) return $"{(DayOfWeek)(n % 7)} at {StartTime(expression)}";
+        }
+        return "Custom · " + expression;
+    }
+
     public static bool Valid(string expression)
     {
         var fields = expression.Split(' ', StringSplitOptions.RemoveEmptyEntries);
