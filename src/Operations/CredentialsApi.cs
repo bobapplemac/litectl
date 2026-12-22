@@ -91,7 +91,7 @@ internal sealed partial class ModelApi
         return new(listing, names);
     }
 
-    public async Task SaveCredential(string name, string adapter, string secret, bool replace, CancellationToken token)
+    public async Task SaveCredential(string name, string credentialProvider, string secret, bool replace, CancellationToken token)
     {
         if (!NamedCredential.Valid(name) || string.IsNullOrWhiteSpace(secret) || secret.Any(char.IsControl)
             || secret == key.Value || secret.Contains("${"))
@@ -100,7 +100,7 @@ internal sealed partial class ModelApi
         var payload = new
         {
             credential_name = name,
-            credential_info = replace ? (object)new { } : new { custom_llm_provider = adapter },
+            credential_info = replace ? (object)new { } : new { custom_llm_provider = credentialProvider },
             credential_values = new { api_key = secret }
         };
         await Management(replace ? HttpMethod.Patch : HttpMethod.Post, path, "LiteLLM credential write", payload, token);

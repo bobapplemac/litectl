@@ -75,7 +75,8 @@ internal sealed partial class Manager
             var action = replace ? ActionKind.UpdateKey : ActionKind.CreateKey;
             state.Pending.Add(key, new(action, plan.Name, plan.Provider, plan.Name, DateTimeOffset.UtcNow));
             state.Save(settings);
-            try { await api.SaveCredential(plan.Name, definition.LiteLlm.Adapter, secret, replace, token); }
+            string provider = definition.LiteLlm.CredentialProvider ?? definition.LiteLlm.Adapter;
+            try { await api.SaveCredential(plan.Name, provider, secret, replace, token); }
             catch (Exception e) when (e is ConfigurationError or ApiError { MayHaveCommitted: false })
             {
                 state.Pending.Remove(key);

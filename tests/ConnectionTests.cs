@@ -5,6 +5,21 @@ public class ConnectionTests : ManagerTests
     private const string Id = "openrouter";
     private const string Other = "team/beta key";
 
+    [Theory]
+    [InlineData("openference", "OpenAI_Compatible", "custom_openai")]
+    [InlineData("openuncensored", "OpenAI_Compatible", "custom_openai")]
+    [InlineData("openrouter", "openrouter", "openrouter")]
+    public async Task CredentialLabelIsIndependentOfRoutingAndRotation(string id, string label, string adapter)
+    {
+        Assert.Equal(adapter, ProviderFiles.BuiltIns()[id].Definition.LiteLlm.Adapter);
+        var create = await Manager.Connection(id, Other, ConnectionAction.Create, default);
+        await Manager.Connect(create, "synthetic-key", default);
+        Assert.Equal(label, Gateway.LastCredentialInfo!["custom_llm_provider"]!.GetValue<string>());
+        var rotate = await Manager.Connection(id, Other, ConnectionAction.Replace, default);
+        await Manager.Connect(rotate, "synthetic-replacement", default);
+        Assert.Empty(Gateway.LastCredentialInfo!);
+    }
+
     [Fact]
     public async Task CreateAssociateDisconnectAndExplicitReconnect()
     {

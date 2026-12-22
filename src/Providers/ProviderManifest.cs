@@ -27,7 +27,8 @@ internal sealed record RequestDefinition(string Url, string Method, Dictionary<s
 internal sealed record Authentication(string Type, string? Source = null, string? Value = null, string? Header = null);
 internal sealed record Eligibility(string Path, string Contains);
 internal sealed record CatalogCompleteness(string TotalCountPath, string NextPagePath);
-internal sealed record LiteLlmDefinition(string Adapter, string ApiBase, string ModelTemplate, string? CredentialName = null);
+internal sealed record LiteLlmDefinition(string Adapter, string ApiBase, string ModelTemplate,
+    string? CredentialName = null, string? CredentialProvider = null);
 internal sealed record IdentityPaths(string? TitlePath = null, string? DeveloperPath = null,
     string? WeightsPath = null, string? BasePath = null,
     string[]? DynamicPrefixes = null, string[]? DynamicSuffixes = null, string[]? DynamicIds = null);
@@ -171,6 +172,8 @@ internal static partial class ProviderManifest
         Require(IsId(d.LiteLlm.Adapter) && IsHttpUrl(d.LiteLlm.ApiBase), "litellm requires a valid adapter and an absolute HTTP or HTTPS apiBase.");
         Require(d.LiteLlm.ModelTemplate == "{modelId}" || d.LiteLlm.ModelTemplate == d.LiteLlm.Adapter + "/{modelId}",
             "modelTemplate must be {modelId} or the configured adapter followed by /{modelId}.");
+        Require(d.LiteLlm.CredentialProvider is null || IsId(d.LiteLlm.CredentialProvider.ToLowerInvariant()),
+            "credentialProvider must be a LiteLLM provider identifier.");
         Require(d.LiteLlm.CredentialName is null || !string.IsNullOrWhiteSpace(d.LiteLlm.CredentialName)
             && !d.LiteLlm.CredentialName.Any(char.IsControl) && !d.LiteLlm.CredentialName.Contains("${", StringComparison.Ordinal), "credentialName must be a nonempty literal name.");
         Require(d.Sync.MissingModelConfirmations is null or >= 1 and <= 100, "Use 1 to 100 confirmations.");

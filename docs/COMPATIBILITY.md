@@ -73,3 +73,7 @@ A read-only preview of 26 development models found 17 endpoint estimates and 15 
 ### AI/ML API token prices
 
 The [model list](https://docs.aimlapi.com/api-references/service-endpoints/complete-model-list) accepts [expanded pricing](https://api.aimlapi.com/v1/models?type=openai%2Fchat-completions&include=modalities,capabilities,pricing). The sampled DeepSeek V4.1 Flash 1214 schedule includes rates twice the default. Use independent maxima from the exact catalog row. Leave missing cache writes unknown.
+
+### OpenAI-compatible credential labels
+
+LiteLLM 1.112.2's credential form identifies OpenAI-Compatible Chat Completions as `OpenAI_Compatible`. On the development gateway, PATCH with only `credential_info.custom_llm_provider` updated both Openference and OpenUncensored. The credential list retained the same masked values and display names. The 26 model routes, aliases, titles, blocked flags and token prices were unchanged. Creation and rotation payloads for these providers are covered by fake HTTP tests.

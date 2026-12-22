@@ -12,6 +12,7 @@ internal sealed class FakeGateway : HttpMessageHandler
     public readonly HashSet<string> Credentials = ["openrouter"];
     public readonly List<string> Calls = [];
     public List<string> Writes => Calls.Where(c => !c.StartsWith("GET ")).ToList();
+    public JsonObject? LastCredentialInfo { get; private set; }
     public bool DenyListing { get; set; }
     public bool DenyLookup { get; set; }
     public bool DenyCatalog { get; set; }
@@ -112,6 +113,7 @@ internal sealed class FakeGateway : HttpMessageHandler
         }
         else if (path.StartsWith("/credentials"))
         {
+            LastCredentialInfo = body["credential_info"]!.AsObject();
             string name = body["credential_name"]!.GetValue<string>();
             if (request.Method == HttpMethod.Post) Assert.True(Credentials.Add(name));
             else Assert.Contains(name, Credentials);

@@ -18,6 +18,7 @@
   },
   "litellm": {
     "adapter": "custom_openai",
+    "credentialProvider": "OpenAI_Compatible",
     "apiBase": "https://api.openference.com/v1",
     "modelTemplate": "custom_openai/{modelId}"
   },

@@ -22,7 +22,10 @@ internal static class ProviderSchema
                     properties["id"]!["pattern"] = ProviderManifest.IdPattern;
                 }
                 if (type == typeof(LiteLlmDefinition))
+                {
+                    properties["credentialProvider"]!["pattern"] = "^[A-Za-z][A-Za-z0-9_-]{0,63}$";
                     properties["modelTemplate"]!["pattern"] = @"^([a-z][a-z0-9_-]{0,63}/)?\{modelId\}$";
+                }
                 if (type == typeof(CatalogDefinition) || type == typeof(RequestDefinition))
                 {
                     properties["method"]!["enum"] = Array("GET", "POST");
