@@ -15,7 +15,7 @@ internal static class SupportedParameters
         ["supports_response_schema"] = "response_format"
     };
 
-    // Keep adapter-specific names already on the gateway. Only import recognized request parameters.
+    // Only import recognized request parameters.
     public static string[] Names(JsonElement array)
     {
         var names = Metadata.Strings(array);
@@ -54,29 +54,14 @@ internal static class SupportedParameters
         if (names.Count > 0) fields[Field] = names.ToArray();
     }
 
-    // LiteLLM replaces the entire array. Missing evidence must not clear other capabilities.
-    public static void Merge(Deployment? row, Dictionary<string, JsonElement> desired, List<string> notes)
+    public static bool IsSource(string field) => field is Field or "thinking_always_on" or "supports_reasoning"
+        or "reasoning_effort_levels" || Capabilities.ContainsKey(field);
+
+    // An explicit empty list prevents LiteLLM from filling in guessed parameters.
+    public static void Apply(Dictionary<string, JsonElement> desired, bool exposeTemperature)
     {
-        bool mandatory = desired.GetValueOrDefault("thinking_always_on").ValueKind == JsonValueKind.True
-            || !desired.ContainsKey("thinking_always_on") && row != null && Deployment.Boolean(row.Info, "thinking_always_on") == true;
-        var current = row == null ? default : Changes.Current(row, Field);
-        var removed = Capabilities.Where(c => desired.GetValueOrDefault(c.Key).ValueKind == JsonValueKind.False)
-            .Select(c => c.Value).ToHashSet(StringComparer.Ordinal);
-        if (mandatory) removed.Add("temperature");
-        if (!desired.Remove(Field, out var published) && removed.Count == 0) return;
-        try
-        {
-            string[] previous = Metadata.Present(current) ? Names(current) : [];
-            string[] additions = Metadata.Present(published) ? Names(published) : [];
-            var merged = previous.Union(additions, StringComparer.Ordinal)
-                .Except(removed, StringComparer.Ordinal).ToArray();
-            if (merged.Length > 256) throw new FormatException();
-            if (merged.Length > 0 || previous.Length > 0)
-                desired[Field] = JsonSerializer.SerializeToElement(merged);
-        }
-        catch (FormatException)
-        {
-            notes.Add("Skipped OpenAI parameters because the list is invalid.");
-        }
+        string[] published = desired.TryGetValue(Field, out var value) ? Names(value) : [];
+        desired[Field] = JsonSerializer.SerializeToElement(exposeTemperature
+            ? published : published.Where(p => p != "temperature").ToArray());
     }
 }

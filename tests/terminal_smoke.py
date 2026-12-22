@@ -55,7 +55,7 @@ try:
     expect(b"Accent color", b"4")
     expect(b"> 2  blue", b"\x1b[B")
     expect(b"Synchronization", b"\x1b")
-    expect(b"Automatic sync", b"2")
+    expect(b"Expose temperature   Off", b"2")
     expect(b"Enable permanent removal?", b"4")
     expect(b"Remove explicitly retired models   Off", b"\x1b")
     expect(b"Synchronization", b"\x1b")

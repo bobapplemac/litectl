@@ -167,6 +167,8 @@ internal sealed partial class Tui
                      "Missing listings and expired free offers never trigger removal. Credentials stay in LiteLLM."],
                     "Enable automatic removal", () => Change(key, true));
             }),
+            new("temperature", $"Expose temperature   {OnOff(settings.ExposeTemperature)}",
+                () => Change("sync.expose_temperature", !settings.ExposeTemperature)),
             new("providers", "Provider policies", () => nav.Message("Provider policies",
                 ["Missing models require complete catalogs. Confirmed expiry is immediate.",
                  .. files.Providers.Values.Select(v =>

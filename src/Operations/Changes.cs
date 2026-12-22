@@ -15,7 +15,7 @@ internal sealed record Changes(Dictionary<string, JsonElement> Desired, FieldCha
     public static JsonElement Current(Deployment row, string field) =>
         Value(Metadata.BasePricing.Contains(field) ? row.Parameters : row.Info, field);
 
-    public static Changes Build(Deployment? row, string? displayName, CatalogModel? exact)
+    public static Changes Build(Deployment? row, string? displayName, CatalogModel? exact, bool exposeTemperature = false)
     {
         var desired = new Dictionary<string, JsonElement>();
         if (displayName != null) desired[Metadata.DisplayNameField] = JsonSerializer.SerializeToElement(displayName);
@@ -25,7 +25,12 @@ internal sealed record Changes(Dictionary<string, JsonElement> Desired, FieldCha
             foreach (var (field, value) in exact.ModelInfo)
                 if (field != "off_peak_pricing") desired[field] = JsonSerializer.SerializeToElement(value);
 
-            SupportedParameters.Merge(row, desired, notes);
+            if (exact.InvalidParameters)
+            {
+                desired.Remove(SupportedParameters.Field);
+                notes.Add("OpenAI parameters unchanged · invalid provider data");
+            }
+            else SupportedParameters.Apply(desired, exposeTemperature);
             if (exact.Expiry != null) notes.Add((exact.FreeRoute ? "Free until " : "Provider expiry ") + exact.Expiry);
             if (exact.Retirement != null) notes.Add("Retires " + exact.Retirement);
             if (exact.Replacement != null) notes.Add("Suggested replacement " + exact.Replacement);

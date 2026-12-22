@@ -13,6 +13,8 @@ include_lab = true
 [sync]
 # Append the provider to LiteLLM display names. Choose always or duplicates.
 provider_suffix = "always"
+# Advertise temperature when published by the upstream and thinking is optional. Does not set a sampling value.
+expose_temperature = false
 # Disable confirmed missing models and explicitly expired routes.
 auto_disable_missing_models = true
 # Permanently remove included models only on explicit confirmed retirement. Applies to scheduled sync.

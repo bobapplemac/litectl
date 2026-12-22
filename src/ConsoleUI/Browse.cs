@@ -205,7 +205,7 @@ internal sealed partial class Tui
             if (o.Model.Retirement != null) yield return "Retires   " + o.Model.Retirement;
             if (o.Model.Replacement != null) yield return "Replacement   " + o.Model.Replacement;
             foreach (string field in Metadata.Fields.Keys.Where(f => f != Metadata.DisplayNameField))
-                yield return Field(field) + "   " + Display(Fact(o, field));
+                yield return (field == SupportedParameters.Field ? "Upstream OpenAI parameters" : Field(field)) + "   " + Display(Fact(o, field));
             foreach (var warning in o.Model.Warnings) yield return warning;
         }
     }

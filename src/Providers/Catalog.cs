@@ -8,6 +8,7 @@ internal sealed record CatalogModel(string Id, string[] AlternateIds, string[] A
     string? Replacement, bool ConditionalPricing, IReadOnlyDictionary<string, object> ModelInfo,
     IReadOnlyDictionary<string, object> Pricing, IReadOnlyList<string> Warnings)
 {
+    public bool InvalidParameters { get; init; }
     public bool FreeRoute { get; init; }
     [System.Text.Json.Serialization.JsonIgnore]
     public bool Expired => Past(Retirement) || Past(Expiry);
@@ -73,6 +74,7 @@ internal static class Catalog
         var fields = new Dictionary<string, object>(StringComparer.Ordinal);
         var pricing = new Dictionary<string, object>(StringComparer.Ordinal);
         var warnings = new List<string>();
+        bool invalidParameters = false;
         foreach (var (field, rule) in provider.Metadata)
         {
             try
@@ -82,6 +84,7 @@ internal static class Catalog
             }
             catch (Exception error) when (error is FormatException or OverflowException)
             {
+                invalidParameters |= SupportedParameters.IsSource(field);
                 warnings.Add($"Invalid source value for {field}.");
             }
         }
@@ -131,6 +134,7 @@ internal static class Catalog
             Text(provider.Diagnostics?.RetirementPath), Text(provider.Diagnostics?.ReplacementPath),
             conditionalPricing, fields, pricing, warnings)
         {
+            InvalidParameters = invalidParameters,
             FreeRoute = provider.Diagnostics?.ExpiryPath == "$.free_until" && id.EndsWith("-free", StringComparison.OrdinalIgnoreCase)
                 && Metadata.Read(row, "$.is_free").ValueKind == JsonValueKind.True
                 && pricing.GetValueOrDefault("input_cost_per_token") is 0m && pricing.GetValueOrDefault("output_cost_per_token") is 0m
@@ -152,6 +156,7 @@ internal static class Catalog
         var supplementary = NormalizeModel(provider, detail, model.Id);
         return model with
         {
+            InvalidParameters = model.InvalidParameters || supplementary.InvalidParameters,
             ModelInfo = Merge(model.ModelInfo, supplementary.ModelInfo),
             Pricing = Merge(model.Pricing, supplementary.Pricing),
             Expiry = supplementary.Expiry ?? model.Expiry,

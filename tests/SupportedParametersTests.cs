@@ -8,7 +8,7 @@ public class SupportedParametersTests : ManagerTests
     private const string Field = SupportedParameters.Field;
 
     [Fact]
-    public async Task SyncMergesWithoutTouchingOtherParametersOrRepeatingWrites()
+    public async Task SyncReplacesStaleParametersWithoutRepeatedWrites()
     {
         Gateway.Add("a");
         Gateway.Info("a")[Field] = new JsonArray("cache_control", "tools");
@@ -17,7 +17,7 @@ public class SupportedParametersTests : ManagerTests
         Assert.True(preview.Success);
         Assert.Empty(Gateway.Writes);
         Assert.True(Assert.Single(await Manager.Sync(false, null, default)).Success);
-        string[] expected = ["cache_control", "tools", "response_format", "temperature"];
+        string[] expected = ["response_format", "tools"];
         Assert.Equal(expected, Metadata.Strings(Gateway.Get("a").Info.GetProperty(Field)));
         Gateway.Info("a")[Field] = JsonSerializer.SerializeToNode(expected.Reverse());
         Gateway.Calls.Clear();
@@ -35,7 +35,7 @@ public class SupportedParametersTests : ManagerTests
         var model = Catalog.Normalize(ProviderFiles.BuiltIns()["openrouter"].Definition,
             JsonSerializer.SerializeToElement(new { data = Gateway.Models })).Models[0];
         Assert.Equal(["tools"], Assert.IsType<string[]>(model.ModelInfo[Field]));
-        Assert.Equal(["custom_flag", "tools"], Metadata.Strings(Changes.Build(Gateway.Get("a"), null, model).Desired[Field]));
+        Assert.Equal(["tools"], Metadata.Strings(Changes.Build(Gateway.Get("a"), null, model, true).Desired[Field]));
     }
 
     [Fact]
@@ -53,24 +53,48 @@ public class SupportedParametersTests : ManagerTests
     }
 
     [Fact]
-    public void ExplicitNegativeRemovesOnlyTheNamedParameter()
+    public async Task OptInTracksWithdrawalsAndWritesAnExplicitEmptyList()
     {
-        Gateway.Add("a");
-        Gateway.Info("a")[Field] = new JsonArray("tools", "seed", "temperature");
-        Dictionary<string, JsonElement> desired = new() { ["supports_function_calling"] = JsonSerializer.SerializeToElement(false) };
-        SupportedParameters.Merge(Gateway.Get("a"), desired, []);
-        Assert.Equal(["seed", "temperature"], Metadata.Strings(desired[Field]));
+        Assert.False(Config.ExposeTemperature);
+        var enabled = Config.With("sync.expose_temperature", true);
+        enabled.Save();
+        var manager = new Manager(Settings.Load(enabled.FilePath), Api);
+        Gateway.Models[0]!["supported_parameters"] = new JsonArray("temperature", "top_p");
+        var plan = Assert.Single(await manager.Preview([new(ActionKind.Add, FakeGateway.Route, "openrouter")], default)).Plan!;
+        Assert.True(Assert.Single(await manager.Commit([plan], default)).Success);
+        string[] Current() => Metadata.Strings(Gateway.Get(plan.Id).Info.GetProperty(Field));
+        Assert.Equal(["temperature", "top_p"], Current());
+        Gateway.Models[0]!["supported_parameters"] = new JsonArray("top_p");
+        Assert.True(Assert.Single(await manager.Sync(false, null, default)).Success);
+        Assert.Equal(["top_p"], Current());
+        Gateway.Models[0]!.AsObject().Remove("supported_parameters");
+        Assert.True(Assert.Single(await manager.Sync(false, null, default)).Success);
+        Assert.Empty(Current());
+        Gateway.Calls.Clear();
+        Assert.True(Assert.Single(await manager.Sync(false, null, default)).Success);
+        Assert.Empty(Gateway.Writes);
     }
 
     [Fact]
-    public void InvalidExistingListIsNotOverwritten()
+    public async Task InvalidCatalogEvidencePreservesTheLastList()
     {
         Gateway.Add("a");
-        Gateway.Info("a")[Field] = new JsonArray("tools", false);
-        Dictionary<string, JsonElement> desired = new() { [Field] = JsonSerializer.SerializeToElement(new[] { "temperature" }) };
-        List<string> notes = [];
-        SupportedParameters.Merge(Gateway.Get("a"), desired, notes);
-        Assert.Empty(desired);
-        Assert.Single(notes);
+        Gateway.Info("a")[Field] = new JsonArray("tools", "seed");
+        Gateway.Models[0]!["supported_parameters"] = new JsonArray("tools", false);
+        Assert.True(Assert.Single(await Manager.Sync(false, null, default)).Success);
+        Assert.Equal(["tools", "seed"], Metadata.Strings(Gateway.Get("a").Info.GetProperty(Field)));
+        Gateway.DenyCatalog = true;
+        Assert.False(Assert.Single(await Manager.Sync(false, null, default)).Success);
+        Assert.Equal(["tools", "seed"], Metadata.Strings(Gateway.Get("a").Info.GetProperty(Field)));
+    }
+
+    [Fact]
+    public async Task DefaultAlsoAppliesWhenRegistering()
+    {
+        Gateway.Models[0]!["supported_parameters"] = new JsonArray("temperature");
+        var plan = Assert.Single(await Manager.Preview([new(ActionKind.Add, FakeGateway.Route, "openrouter")], default)).Plan!;
+        Assert.Empty(Metadata.Strings(plan.Changes.Desired[Field]));
+        Assert.True(Assert.Single(await Manager.Commit([plan], default)).Success);
+        Assert.Empty(Metadata.Strings(Gateway.Get(plan.Id).Info.GetProperty(Field)));
     }
 }

@@ -20,6 +20,7 @@ internal sealed class Settings
         new("litellm.management_key", "", "Dedicated management key or a single environment reference. Keep this file private (0600)."),
         new("naming.include_lab", true, "Include the lab in new or explicitly renamed LiteLLM model paths. Sync preserves existing aliases."),
         new("sync.provider_suffix", "always", "Append the provider to LiteLLM display names. Choose always or duplicates."),
+        new("sync.expose_temperature", false, "Advertise temperature when published by the upstream and thinking is optional. Does not set a sampling value."),
         new("sync.auto_disable_missing_models", true, "Disable confirmed missing models and explicitly expired routes."),
         new("sync.auto_remove_retired_models", false, "Permanently remove included models only on explicit confirmed retirement. Applies to scheduled sync."),
         new("sync.missing_model_confirmations", 1, "Consecutive qualifying absences before blocking.", 1, 100),
@@ -44,6 +45,7 @@ internal sealed class Settings
     public bool Configured => Get<string>("litellm.management_key").Length != 0;
     public bool IncludeLab => Get<bool>("naming.include_lab");
     public string ProviderSuffix => Get<string>("sync.provider_suffix");
+    public bool ExposeTemperature => Get<bool>("sync.expose_temperature");
     public bool AutoDisable => Get<bool>("sync.auto_disable_missing_models");
     public bool AutoRemoveRetired => Get<bool>("sync.auto_remove_retired_models");
     public int Threshold => Get<int>("sync.missing_model_confirmations");

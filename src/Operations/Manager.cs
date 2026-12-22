@@ -96,7 +96,7 @@ internal sealed partial class Manager(Settings settings, ModelApi api)
             if (collisions.Contains(p)) return p with { Plan = null, Problem = "Alias collision within the selection." };
             if (p.Plan is not { Offer: { } offer } plan) return p;
             var changes = Changes.Build(plan.Kind == ActionKind.Add ? null : plan.Row,
-                titles.Format(offer.Name.Title, offer.Provider), offer.Synthetic ? null : offer.Model);
+                titles.Format(offer.Name.Title, offer.Provider), offer.Synthetic ? null : offer.Model, settings.ExposeTemperature);
             return p with { Plan = plan with { Changes = changes } };
         }).ToArray();
 

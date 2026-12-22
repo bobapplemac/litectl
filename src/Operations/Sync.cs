@@ -153,7 +153,7 @@ internal sealed partial class Manager
             var (row, original, read, model, title, review) = target;
             var availability = read.Check(original, row, settings);
             var display = title == null ? null : titles.Format(title.Title, read.Manifest.Definition);
-            var changes = availability.ShouldRemove || availability.ShouldBlock ? Changes.None : Changes.Build(row, display, model);
+            var changes = availability.ShouldRemove || availability.ShouldBlock ? Changes.None : Changes.Build(row, display, model, settings.ExposeTemperature);
             if (!availability.ShouldRemove && (review || title == null))
                 changes = changes with { Notes = [.. changes.Notes, review
                     ? "Identity changed. Review the name in Models. Public alias preserved."

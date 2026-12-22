@@ -22,6 +22,7 @@ internal sealed partial class Tui
                 var current = Metadata.Strings(field.After);
                 var added = current.Except(old).ToArray();
                 var removed = old.Except(current).ToArray();
+                if (old.Length == 0 && current.Length == 0) yield return "OpenAI parameters  Set explicit empty list";
                 if (added.Length > 0) yield return "Add parameters     " + string.Join(", ", added);
                 if (removed.Length > 0) yield return "Remove parameters  " + string.Join(", ", removed);
                 continue;
