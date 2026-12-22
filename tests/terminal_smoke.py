@@ -41,6 +41,9 @@ process = subprocess.Popen([binary], stdin=slave, stdout=slave, stderr=slave, en
 try:
     expect(b"Welcome to litectl")
     expect(b"gateway URL", b"1")
+    expect(b"\x1b[7mh", b"\x1b[H")
+    expect(b"x\x1b[7mh", b"x")
+    expect(b"localhost:4000_", b"\x7f\x1b[F")
     expect(b"Dedicated management key", b"\r")
     expect(b"*********", b"\x1b[200~private-test\x1b[201~")
     expect(b"Welcome to litectl", b"\x1b")
@@ -54,6 +57,9 @@ try:
     process.send_signal(signal.SIGWINCH)
     expect(b"Qwen _")
     expect(b"Search  _", b"\x1b")
+    expect(b"Search models", b"\x1b")
+    expect(b"Quit litectl?", b"\x1b")
+    expect(b"> Quit", b"\x1b[C")
     expect(b"Search models", b"\x1b")
     os.write(master, b"q")
     assert process.wait(timeout=10) == 0

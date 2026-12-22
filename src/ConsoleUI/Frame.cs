@@ -37,9 +37,13 @@ internal static class Frame
         string accent = Environment.GetEnvironmentVariable("NO_COLOR") == null ? $"\x1b[{code}m" : "";
         const string margin = "  ";
         var header = margin + string.Join("   ", Tabs.Select((tab, i) => i == nav.Tab ? Bold + accent + "\x1b[4m" + tab + Reset : tab));
-        int gap = width - AnsiText.GetVisibleWidth(header, 4) - Program.Revision.Length - 6;
-        screen[0] = gap > 2 ? header + new string(' ', gap) + Dim + "litectl " + Plain(Program.Revision) + Reset
-            : columns > 52 ? header : margin + Bold + accent + Tabs[nav.Tab] + Reset + "    Tab / Shift+Tab";
+        string location = nav.BackSteps == 0 ? $"litectl {Program.Revision}"
+            : $"Depth {nav.Depth}  Esc x{nav.BackSteps} to top";
+        if (columns < 72 && nav.BackSteps != 0) location = $"Esc x{nav.BackSteps}";
+        if (AnsiText.GetVisibleWidth(header, 4) + location.Length + 4 > columns)
+            header = margin + Bold + accent + Tabs[nav.Tab] + Reset + "    Tab / Shift+Tab";
+        int gap = columns - 2 - AnsiText.GetVisibleWidth(header, 4) - location.Length;
+        screen[0] = gap >= 1 ? header + new string(' ', gap) + Dim + Plain(location) + Reset : header;
 
         void Line(int index, string text, string style = "") => screen[index] = margin + style + Crop(text, width) + Reset;
         int r = 2, end = rows - 3;
@@ -49,10 +53,8 @@ internal static class Frame
             Line(r++, edit.Title, Bold);
             foreach (var line in Wrap(edit.Lines, width).Take(Math.Max(0, end - r - 3))) Line(r++, line);
             r++;
-            string value = edit.Secret ? new string('*', Math.Min(width - 5, edit.Value.Length)) : edit.Value.ToString();
-            if (value.Length > width - 5) value = value[^(width - 5)..];
-            Line(r, "> " + value + "_", accent);
-            footer = "Enter continue   Esc cancel   Ctrl+U clear";
+            screen[r] = margin + accent + "> " + EditLine(edit, width - 2) + Reset;
+            footer = "Left/Right move   Home/End   Del   Ctrl+U clear   Enter next   Esc cancel";
         }
         else
         {
@@ -83,7 +85,7 @@ internal static class Frame
             }
             footer = page.Confirm ? "Up/Down select   Enter confirm   Esc cancel"
                 : page.Searching ? "Type to filter   Enter open   Esc clear/back   Tab switch"
-                : nav.AtRoot ? "1-9 choose   / search   Enter open   Tab / Shift+Tab switch   Q quit"
+                : nav.AtRoot ? "1-9 / Enter   / search   Tab / Shift+Tab   Esc confirm quit   Q quit"
                 : "1-9 choose   / search   Enter open   Esc back   Tab switch";
             if (view.Hint != null && !page.Searching) footer = view.Hint;
             if (n > nav.Visible) footer = $"{page.Index + 1}/{n}   " + footer;
@@ -91,7 +93,46 @@ internal static class Frame
 
         Line(rows - 2, busy ?? (nav.Notice.Length > 0 ? nav.Notice : status), accent);
         Line(rows - 1, busy != null ? "Esc cancel" : footer, Dim);
+        if (nav.QuitPrompt)
+        {
+            int middle = rows / 2;
+            string pad = new(' ', (columns - 30) / 2);
+            string border = pad + Dim + "+----------------------------+" + Reset;
+            screen[middle - 2] = screen[middle + 2] = border;
+            screen[middle - 1] = pad + "|       " + Bold + "Quit litectl?" + Reset + "        |";
+            screen[middle] = pad + "|                            |";
+            string Button(string title, bool selected) => selected ? accent + Bold + "> " + title + Reset : "  " + title;
+            screen[middle + 1] = pad + "|    " + Button("Cancel", !nav.QuitSelected)
+                + "     " + Button("Quit", nav.QuitSelected) + "     |";
+            Line(rows - 1, "Left/Right choose   Enter select   Esc cancel   Q quit", Dim);
+        }
         return screen;
+    }
+
+    internal static string EditLine(Editor editor, int width)
+    {
+        // Never construct a plaintext copy of a masked field for rendering.
+        var value = editor.Secret ? new string('*', editor.Value.Length) : editor.Value.ToString();
+        var left = Plain(value[..editor.Cursor]);
+        var right = Plain(value[editor.Cursor..]);
+        int at = right.Length == 0 ? 0 : StringInfo.GetNextTextElementLength(right);
+        string caret = at == 0 ? "_" : right[..at];
+        int remaining = width - AnsiText.GetVisibleWidth(caret, 4);
+        if (AnsiText.GetVisibleWidth(left, 4) > remaining)
+        {
+            int used = 1;
+            int first = left.Length;
+            foreach (int i in StringInfo.ParseCombiningCharacters(left).Reverse())
+            {
+                used += AnsiText.GetVisibleWidth(left.AsSpan(i, first - i), 4);
+                if (used > remaining - (right.Length > at ? width / 3 : 0)) break;
+                first = i;
+            }
+            left = "<" + left[first..];
+        }
+        remaining -= AnsiText.GetVisibleWidth(left, 4);
+        var tail = remaining <= 0 ? "" : AnsiText.Truncate(right[at..], remaining, ">", false, 4);
+        return left + (at == 0 ? caret : "\x1b[7m" + caret + "\x1b[27m") + tail;
     }
 
     private static IEnumerable<string> Wrap(IEnumerable<string> lines, int width)

@@ -12,6 +12,106 @@ public class NavigationTests
     }
 
     [Fact]
+    public void RootEscapeAsksOnEveryTabAndQStillQuits()
+    {
+        var nav = Build();
+        for (int tab = 0; tab < 2; tab++)
+        {
+            nav.Go(tab);
+            nav.Handle(new(TerminalKey.Escape));
+            Assert.True(nav.QuitPrompt);
+            Assert.Contains("Quit litectl?", string.Join('\n', Frame.Render(nav, 80, 24, "blue")));
+            nav.Handle(Key.TextKey("2"));
+            nav.Handle(new(TerminalKey.Enter));
+            Assert.False(nav.QuitPrompt);
+            Assert.False(nav.Quit);
+            nav.Handle(new(TerminalKey.Escape));
+            nav.Handle(new(TerminalKey.Right));
+            nav.Handle(new(TerminalKey.Escape));
+            Assert.False(nav.Quit);
+            Assert.Equal(0, nav.BackSteps);
+        }
+        nav.Handle(new(TerminalKey.Escape));
+        nav.Handle(new(TerminalKey.Down));
+        nav.Handle(new(TerminalKey.Enter));
+        Assert.True(nav.Quit);
+        nav = Build();
+        nav.Handle(Key.TextKey("q"));
+        Assert.True(nav.Quit);
+    }
+
+    [Fact]
+    public void BackStepsIncludeParentQueriesAndEditorAndTrackEachTab()
+    {
+        var nav = Build();
+        nav.Handle(Key.TextKey("/"));
+        nav.Handle(Key.TextKey("Q"));
+        nav.Push(() => new("Models", []), results: true);
+        nav.Handle(Key.TextKey("4"));
+        nav.Message("Review");
+        nav.Ask("Model name", "lab/model", _ => Assert.Fail());
+        Assert.Equal(2, nav.Depth);
+        Assert.Equal(5, nav.BackSteps);
+        Assert.Contains("Depth 2  Esc x5 to top", Frame.Render(nav, 80, 24, "blue")[0]);
+        nav.Handle(new(TerminalKey.Escape));
+        nav.Handle(new(TerminalKey.Tab));
+        Assert.Equal(0, nav.BackSteps);
+        nav.Handle(new(TerminalKey.Tab, Shift: true));
+        for (int i = 4; i > 0; i--)
+        {
+            Assert.Equal(i, nav.BackSteps);
+            nav.Handle(new(TerminalKey.Escape));
+        }
+        Assert.True(nav.AtRoot);
+        Assert.False(nav.QuitPrompt);
+        Assert.False(nav.Quit);
+    }
+
+    [Fact]
+    public void EditInPlaceKeepsTheModelAndSuffix()
+    {
+        var nav = Build();
+        string? saved = null;
+        nav.Ask("Edit", "old/model-42:floor", value => saved = value);
+        nav.Handle(new(TerminalKey.Home));
+        nav.Handle(new(TerminalKey.Right));
+        nav.Handle(new(TerminalKey.Delete));
+        nav.Handle(new(TerminalKey.Backspace));
+        nav.Handle(new(TerminalKey.Delete));
+        nav.Handle(new(TerminalKey.Unknown, "new", Paste: true));
+        Assert.Equal(3, nav.Input!.Cursor);
+        Assert.Contains("new\x1b[7m/", Frame.EditLine(nav.Input, 32));
+        nav.Handle(new(TerminalKey.End));
+        nav.Handle(new(TerminalKey.Left));
+        nav.Handle(new(TerminalKey.Delete));
+        nav.Handle(Key.TextKey("r"));
+        nav.Handle(new(TerminalKey.Enter));
+        Assert.Equal("new/model-42:floor", saved);
+    }
+
+    [Fact]
+    public void ScrollingEditorKeepsCaretInViewAndNeverSplitsUnicode()
+    {
+        var nav = Build();
+        nav.Ask("Edit", new string('x', 160) + "e\u0301🐧尾", _ => Assert.Fail());
+        nav.Handle(new(TerminalKey.Left));
+        nav.Handle(new(TerminalKey.Backspace));
+        nav.Handle(new(TerminalKey.Left));
+        Assert.Equal(160, nav.Input!.Cursor);
+        var line = Frame.EditLine(nav.Input, 18);
+        Assert.Contains("\x1b[7me\u0301", line);
+        Assert.InRange(XenoAtom.Ansi.AnsiText.GetVisibleWidth(line, 4), 1, 18);
+        nav.Handle(new(TerminalKey.Delete));
+        Assert.EndsWith("x尾", nav.Input.Value.ToString());
+        nav.Handle(new(TerminalKey.Home));
+        Assert.StartsWith("\x1b[7mx", Frame.EditLine(nav.Input, 18));
+        nav.Ask("Key", "", _ => Assert.Fail(), true);
+        nav.Handle(Key.TextKey("secret-only"));
+        nav.Handle(new(TerminalKey.Left));
+        Assert.DoesNotContain("secret", Frame.EditLine(nav.Input!, 18));
+    }
+
+    [Fact]
     public void DigitsAndSpacesInSearchSurviveResizeRefreshAndTabs()
     {
         var nav = Build();

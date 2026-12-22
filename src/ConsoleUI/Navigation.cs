@@ -1,4 +1,4 @@
-using System.Text;
+using System.Globalization;
 using XenoAtom.Terminal;
 
 namespace Litectl.ConsoleUI;
@@ -14,6 +14,7 @@ internal sealed class Page(Func<View> content, bool results = false, bool confir
     public bool Results { get; } = results;
     public bool Confirm { get; } = confirm;
     public bool Searching { get; set; } = results;
+    public bool EscapeClearsSearch => Searching && (Query.Length > 0 || !Results);
     public string Query { get; set; } = "";
     public int Index { get; set; }
     public int Top { get; set; }
@@ -40,13 +41,61 @@ internal sealed class Page(Func<View> content, bool results = false, bool confir
     }
 }
 
-internal sealed record Editor(string Title, string[] Lines, bool Secret, Action<string> Accept)
+internal sealed class Editor(string title, string[] lines, bool secret, Action<string> accept)
 {
-    public StringBuilder Value { get; } = new();
+    private readonly char[] buffer = new char[4096];
+    private int length;
+    public string Title => title;
+    public string[] Lines => lines;
+    public bool Secret => secret;
+    public Action<string> Accept => accept;
+    public ReadOnlySpan<char> Value => buffer.AsSpan(0, length);
+    public int Cursor { get; private set; }
+
     public void Clear()
     {
-        for (int i = 0; i < Value.Length; i++) Value[i] = '\0';
-        Value.Clear();
+        Array.Clear(buffer);
+        Cursor = length = 0;
+    }
+
+    public void Insert(string text)
+    {
+        if (text.Length > buffer.Length - length) return;
+        Value[Cursor..].CopyTo(buffer.AsSpan(Cursor + text.Length));
+        text.CopyTo(buffer.AsSpan(Cursor));
+        length += text.Length;
+        Cursor += text.Length;
+    }
+
+    // Cursor offsets are UTF-16 indices. Move and erase complete text elements.
+    private int Next(int at) => at == length ? length : at + StringInfo.GetNextTextElementLength(Value[at..]);
+
+    private int Previous()
+    {
+        int start = 0;
+        for (int next = Next(0); next < Cursor; next = Next(start)) start = next;
+        return start;
+    }
+
+    private void Erase(int start, int end)
+    {
+        Value[end..].CopyTo(buffer.AsSpan(start));
+        length -= end - start;
+        buffer.AsSpan(length, end - start).Clear();
+        Cursor = start;
+    }
+
+    public void Edit(TerminalKey key)
+    {
+        switch (key)
+        {
+            case TerminalKey.Home: Cursor = 0; break;
+            case TerminalKey.End: Cursor = length; break;
+            case TerminalKey.Left: Cursor = Previous(); break;
+            case TerminalKey.Right: Cursor = Next(Cursor); break;
+            case TerminalKey.Backspace: Erase(Previous(), Cursor); break;
+            case TerminalKey.Delete: Erase(Cursor, Next(Cursor)); break;
+        }
     }
 }
 
@@ -72,6 +121,12 @@ internal sealed class Navigation(params Page[] roots)
     public int Tab { get; private set; }
     public Page Page => pages[Tab].Peek();
     public bool AtRoot => pages[Tab].Count == 1;
+    // Esc first cancels the editor or clears a query, including queries on parent pages.
+    public int Depth => pages[Tab].Count - 1;
+    public int BackSteps => Depth + pages[Tab].Count(p => p.EscapeClearsSearch)
+        + (Input != null || QuitPrompt ? 1 : 0);
+    public bool QuitPrompt { get; private set; }
+    public bool QuitSelected { get; private set; }
     public Editor? Input { get; private set; }
     public bool Quit { get; private set; }
     public int Visible { get; set; } = 9;
@@ -80,7 +135,7 @@ internal sealed class Navigation(params Page[] roots)
     public string Notice { get; set; } = "";
 
     public void Exit() { CancelEdit(); Quit = true; }
-    public void Go(int tab) { CancelEdit(); Tab = tab; }
+    public void Go(int tab) { CancelEdit(); QuitPrompt = false; Tab = tab; }
     public void Push(Func<View> content, bool results = false) => pages[Tab].Push(new(content, results));
 
     public void PopTo(Page page)
@@ -112,7 +167,7 @@ internal sealed class Navigation(params Page[] roots)
     {
         CancelEdit();
         Input = new(title, lines, secret, next);
-        if (!secret) Input.Value.Append(initial);
+        if (!secret) Input.Insert(initial);
     }
 
     public void CancelEdit()
@@ -130,6 +185,15 @@ internal sealed class Navigation(params Page[] roots)
             else Quit = true;
             return;
         }
+        if (QuitPrompt)
+        {
+            if (key.Code == TerminalKey.Escape) QuitPrompt = false;
+            else if (key.Code is TerminalKey.Left or TerminalKey.Up) QuitSelected = false;
+            else if (key.Code is TerminalKey.Right or TerminalKey.Down) QuitSelected = true;
+            else if (key.Code == TerminalKey.Enter) { Quit = QuitSelected; QuitPrompt = false; }
+            else if (!key.Paste && key.Text is "q" or "Q") Exit();
+            return;
+        }
         if (key.Code == TerminalKey.Tab)
         {
             Go((Tab + (key.Shift ? pages.Length - 1 : 1)) % pages.Length);
@@ -144,28 +208,21 @@ internal sealed class Navigation(params Page[] roots)
                 CancelEdit();
                 editor.Accept(value);
             }
-            else if (key.Code == TerminalKey.Backspace && editor.Value.Length != 0)
-            {
-                int count = editor.Value.Length > 1 && char.IsSurrogatePair(editor.Value[^2], editor.Value[^1]) ? 2 : 1;
-                for (int i = 0; i < count; i++)
-                {
-                    editor.Value[^1] = '\0';
-                    editor.Value.Length--;
-                }
-            }
             else if (key.Control && key.Text is "u" or "U" or "\u0015") editor.Clear();
-            else if (Printable(key) && editor.Value.Length + key.Text.Length <= 4096) editor.Value.Append(key.Text);
+            else if (Printable(key)) editor.Insert(key.Text);
+            else editor.Edit(key.Code);
             return;
         }
 
         var page = Page;
         if (key.Code == TerminalKey.Escape)
         {
-            if (page.Searching && (page.Query.Length > 0 || !page.Results))
+            if (page.EscapeClearsSearch)
             {
                 page.Search("");
                 page.Searching = page.Results;
             }
+            else if (AtRoot) { QuitPrompt = true; QuitSelected = false; }
             else Back();
             return;
         }

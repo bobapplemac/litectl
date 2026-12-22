@@ -23,7 +23,7 @@ internal sealed partial class Tui
 
     private void ConnectionFailed(string reason, bool returnToOffering = false)
     {
-        if (nav.Input != null || busy != null) { nav.Notice = reason; return; }
+        if (nav.Input != null || nav.QuitPrompt || busy != null) { nav.Notice = reason; return; }
         nav.Push(() => new("Connection failed",
             [
                 new("edit", "Correct connection", () => { nav.Back(); Setup(returnToOffering); }),
