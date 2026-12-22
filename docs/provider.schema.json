@@ -375,6 +375,7 @@
           "supports_response_schema",
           "supports_prompt_caching",
           "supports_reasoning",
+          "supported_openai_params",
           "reasoning_effort_levels",
           "default_reasoning_effort",
           "thinking_always_on",
@@ -753,6 +754,49 @@
                   {
                     "required": [
                       "default"
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "supported_openai_params": {
+          "properties": {
+            "type": {
+              "const": "string-array"
+            }
+          },
+          "allOf": [
+            {
+              "$ref": "#/$defs/mapping"
+            },
+            {
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "contains"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "exists"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "equals"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "multiply"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "divide"
                     ]
                   }
                 ]

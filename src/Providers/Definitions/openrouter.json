@@ -45,6 +45,9 @@
       "path": "$.top_provider.max_completion_tokens",
       "type": "integer"
     },
+    "supported_openai_params": {
+      "path": "$.supported_parameters"
+    },
     "supports_vision": {
       "path": "$.architecture.input_modalities",
       "contains": "image",

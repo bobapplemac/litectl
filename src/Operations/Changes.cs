@@ -25,6 +25,7 @@ internal sealed record Changes(Dictionary<string, JsonElement> Desired, FieldCha
             foreach (var (field, value) in exact.ModelInfo)
                 if (field != "off_peak_pricing") desired[field] = JsonSerializer.SerializeToElement(value);
 
+            SupportedParameters.Merge(row, desired, notes);
             if (exact.Expiry != null) notes.Add((exact.FreeRoute ? "Free until " : "Provider expiry ") + exact.Expiry);
             if (exact.Retirement != null) notes.Add("Retires " + exact.Retirement);
             if (exact.Replacement != null) notes.Add("Suggested replacement " + exact.Replacement);
@@ -103,7 +104,7 @@ internal sealed record Changes(Dictionary<string, JsonElement> Desired, FieldCha
     {
         if (!Metadata.Present(a) || !Metadata.Present(b))
             return !Metadata.Present(a) && !Metadata.Present(b);
-        if (field == "reasoning_effort_levels" && a.ValueKind == JsonValueKind.Array && b.ValueKind == JsonValueKind.Array)
+        if (field is "reasoning_effort_levels" or SupportedParameters.Field && a.ValueKind == JsonValueKind.Array && b.ValueKind == JsonValueKind.Array)
         {
             try { return Metadata.Strings(a).ToHashSet(StringComparer.Ordinal).SetEquals(Metadata.Strings(b)); }
             catch (FormatException) { return false; }

@@ -22,6 +22,7 @@ internal static partial class Metadata
         ["supports_response_schema"] = "boolean",
         ["supports_prompt_caching"] = "boolean",
         ["supports_reasoning"] = "boolean",
+        [SupportedParameters.Field] = "string-array",
         ["reasoning_effort_levels"] = "string-array",
         ["default_reasoning_effort"] = "string",
         ["thinking_always_on"] = "boolean",
@@ -180,6 +181,7 @@ internal static partial class Metadata
                     throw new FormatException();
                 return word;
             case "string-array":
+                if (field == SupportedParameters.Field) return SupportedParameters.Names(value);
                 string[] words = Strings(value);
                 return words.All(Efforts.Contains) ? words : throw new FormatException();
             default:

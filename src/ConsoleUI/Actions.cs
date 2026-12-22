@@ -16,6 +16,16 @@ internal sealed partial class Tui
     {
         foreach (var field in fields)
         {
+            if (field.Field == SupportedParameters.Field)
+            {
+                string[] old = field.Before as string[] ?? [];
+                var current = Metadata.Strings(field.After);
+                var added = current.Except(old).ToArray();
+                var removed = old.Except(current).ToArray();
+                if (added.Length > 0) yield return "Add parameters     " + string.Join(", ", added);
+                if (removed.Length > 0) yield return "Remove parameters  " + string.Join(", ", removed);
+                continue;
+            }
             string Format(JsonElement value)
             {
                 if (value.ValueKind == JsonValueKind.Number && value.TryGetDecimal(out var n))

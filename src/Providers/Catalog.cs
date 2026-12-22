@@ -86,6 +86,7 @@ internal static class Catalog
             }
         }
 
+        SupportedParameters.Normalize(fields);
         string[] alternate = provider.Matching?.AlternateIdPaths?.Select(p => Metadata.Read(row, p))
             .Where(v => v.ValueKind == JsonValueKind.String).Select(v => v.GetString()!)
             .Where(s => s.Length <= 512 && Deployment.ValidIdentity(s)).Distinct(StringComparer.Ordinal).ToArray() ?? [];

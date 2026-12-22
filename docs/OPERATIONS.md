@@ -131,6 +131,12 @@ Only the marked job for this executable and config is managed. A hand-written jo
 
 ## OpenCode discovery
 
+### Request parameters
+
+Models → View models → Technical details shows the LiteLLM parameter list when available. Sync merges supported OpenAI parameters with the gateway list. OpenRouter supplies a parameter list, AI/ML API supplies capability names and Openference supplies tool and effort information. A vision flag alone provides no sampling evidence. LiteLLM may add inferred values. Missing evidence preserves existing entries. Mandatory thinking suppresses temperature as a conservative policy even if the provider accepts the argument.
+
+The external plugin exposes temperature when LiteLLM lists it. This flag tells OpenCode it can send the argument. It does not set a temperature or guarantee that every reasoning mode uses it. Other request parameters may have no separate OpenCode flag.
+
 ### Recommended OpenCode 2 configuration
 
 Already configured? [Refresh the model list after a sync](#refresh-the-model-list-after-a-sync).

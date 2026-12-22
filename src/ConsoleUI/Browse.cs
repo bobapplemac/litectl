@@ -177,11 +177,12 @@ internal sealed partial class Tui
         }, Show);
     }
 
-    private static string Field(string field) => field.Replace("supports_", "").Replace('_', ' ');
+    private static string Field(string field) => field == SupportedParameters.Field ? "OpenAI parameters" : field.Replace("supports_", "").Replace('_', ' ');
     private static string Display(JsonElement value) => value.ValueKind switch
     {
         JsonValueKind.Null or JsonValueKind.Undefined => "unknown",
         JsonValueKind.String => value.GetString()!,
+        JsonValueKind.Array when value.EnumerateArray().All(x => x.ValueKind == JsonValueKind.String) => string.Join(", ", Metadata.Strings(value)) is { Length: > 0 } list ? list : "none",
         _ => JsonSerializer.Serialize(value)
     };
 

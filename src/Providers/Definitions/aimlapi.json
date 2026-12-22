@@ -41,6 +41,9 @@
       "path": "$.info.outputMax",
       "type": "integer"
     },
+    "supported_openai_params": {
+      "path": "$.capabilities"
+    },
     "supports_vision": {
       "path": "$.modalities.input",
       "contains": "image"
