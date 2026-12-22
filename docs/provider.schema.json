@@ -248,6 +248,14 @@
           ],
           "additionalProperties": false
         },
+        "singlePage": {
+          "type": "boolean",
+          "default": false
+        },
+        "refreshQuery": {
+          "type": "boolean",
+          "default": false
+        },
         "body": {
           "type": [
             "object",

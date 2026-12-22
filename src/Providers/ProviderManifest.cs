@@ -16,8 +16,10 @@ internal sealed record ProviderDefinition(
 }
 
 internal sealed record CatalogDefinition(string Url, string Method, string ModelsPath, string ModelIdPath,
-    Authentication Authentication, Dictionary<string, string>? Headers = null, Eligibility? Eligibility = null, CatalogCompleteness? Completeness = null)
+    Authentication Authentication, Dictionary<string, string>? Headers = null, Eligibility? Eligibility = null, CatalogCompleteness? Completeness = null,
+    bool SinglePage = false, bool RefreshQuery = false)
 {
+    [JsonIgnore] public bool TracksAbsences => SinglePage || Completeness != null;
     public JsonElement Body { get; init; }
 }
 internal sealed record RequestDefinition(string Url, string Method, Dictionary<string, string>? Headers = null)
@@ -213,6 +215,14 @@ internal static partial class ProviderManifest
         Require(IsPath(c.ModelsPath) && IsPath(c.ModelIdPath), "Invalid catalog selector path.");
         Require(c.Eligibility is null || IsPath(c.Eligibility.Path) && c.Eligibility.Contains.Length > 0, "Invalid catalog eligibility selector.");
         CheckAuth(c.Authentication);
+        if (c.SinglePage)
+            Require(c.Completeness == null && c.Method == "GET" && c.ModelsPath == "$.data"
+                && (c.Headers?.Count ?? 0) == 0 && c.Authentication.Type == "none"
+                && (new Uri(c.Url).Query.Length == 0 || c.Url == "https://api.aimlapi.com/v1/models?type=openai%2Fchat-completions&include=modalities,capabilities,pricing"),
+                "Single-page catalogs require a public, unpaginated GET of the complete model list.");
+        if (c.RefreshQuery)
+            Require(c.TracksAbsences && c.Authentication.Type == "none",
+                "refreshQuery requires a public catalog with verified absence tracking.");
         if (c.Completeness is { } completeness)
             Require(c.Method == "GET" && new Uri(c.Url).Query.Length == 0 && (c.Headers?.Count ?? 0) == 0
                 && IsPath(completeness.TotalCountPath) && IsPath(completeness.NextPagePath),

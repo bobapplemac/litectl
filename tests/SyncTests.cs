@@ -43,7 +43,7 @@ public class SyncTests : ManagerTests
     }
 
     [Fact]
-    public async Task CompleteFreshDistinctAbsencesOnlyAndManualReturn()
+    public async Task CompleteFreshDistinctAbsencesAndAutomaticReturn()
     {
         await Start();
         var sibling = Gateway.Add("sibling", Gateway.Get("a").Alias);
@@ -77,9 +77,11 @@ public class SyncTests : ManagerTests
         Assert.True((await Sync()).Success);
         Gateway.Models.Add(FakeGateway.Item(FakeGateway.Route));
         var returned = await Sync();
-        Assert.Contains("Returned", returned.Result);
-        Assert.True(Gateway.Get("a").Blocked);
-        Assert.Single(Gateway.Writes);
+        Assert.Equal("enable · Returned to catalog", returned.Result);
+        Assert.False(Gateway.Get("a").Blocked);
+        Assert.Equal(2, Gateway.Writes.Count);
+        Assert.True(Changes.Same(sibling, Gateway.Get("sibling")));
+        await Act(new(ActionKind.Disable, "a"));
         await Act(new(ActionKind.Enable, "a"));
         Gateway.Models.RemoveAt(1);
         Assert.Equal(0, (await Sync()).Absences);
@@ -140,7 +142,7 @@ public class SyncTests : ManagerTests
         var results = await Manager.Sync(false, null, default);
         Assert.False(results.Single(x => x.Target == "a").Success);
         Assert.True(results.Single(x => x.Target == "b").Success);
-        Assert.Single(Gateway.Calls, c => c == "GET /api/v1/models");
+        Assert.Single(Gateway.Calls, c => c.StartsWith("GET /api/v1/models?_="));
         Assert.Equal("PATCH /model/b/update", Assert.Single(Gateway.Writes));
     }
 

@@ -6,6 +6,8 @@
   "catalog": {
     "url": "https://api.openference.com/v1/models",
     "method": "GET",
+    "singlePage": true,
+    "refreshQuery": true,
     "modelsPath": "$.data",
     "modelIdPath": "$.id",
     "authentication": {

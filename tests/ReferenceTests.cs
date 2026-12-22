@@ -105,7 +105,7 @@ public class ReferenceTests
         foreach (var (id, manifest) in providers)
         {
             var p = manifest.Definition;
-            string count = p.Catalog.Completeness == null ? "Warn only" : "Eligible if fresh and complete";
+            string count = p.Catalog.SinglePage ? "Guarded single page" : p.Catalog.Completeness == null ? "Warn only" : "Eligible if fresh and complete";
             doc.AppendLine($"| [{p.DisplayName}](../examples/providers/{id}.json) | `{p.LiteLlm.Adapter}` | `{p.LiteLlm.ModelTemplate}` | `{p.Credential}` | {count} |");
         }
         doc.AppendLine("""
@@ -118,7 +118,7 @@ public class ReferenceTests
             - GET has no body. POST can carry a JSON array or object. `modelDetails` takes one `{modelId}` path token on the catalog origin and uses the same authentication. Explicit header or JSON body variables must use `${PUBLIC_NAME}`. Use `${PUBLIC_NAME:-fallback}` for a default or `$${NAME}` for literal text. Variables never expand recursively.
             - Choose `none`, `bearer` or `api-key` with a designated `header`. Protected catalogs use `source` set to `environment` and a single `${NAME}` reference in `value`. Use a separate credential for this origin. Provider inference keys live in LiteLLM.
             - `litellm` binds a literal API base, routing template, adapter and optional `credentialName`. Set `credentialProvider` to the case-sensitive LiteLLM UI provider identifier for new credentials when it differs from the routing adapter. It defaults to the adapter. New generic providers should use `custom_openai` and `{modelId}`. Specify only supported routing options. Ordering in `variants` determines suffix and display order. Only `routing` variants may be selectable. Match dynamic routes using `identity.dynamicIds`, `dynamicPrefixes` or `dynamicSuffixes`.
-            - `identity` paths and optional diagnostics support browsing. They never supply capabilities. `sync.autoDisableMissingModels` and `sync.missingModelConfirmations` override global policy. Only declare `catalog.completeness` on a verified unfiltered GET with accurate raw count and explicit null end marker. Rejected responses cannot advance the streak.
+            - `identity` paths and optional diagnostics support browsing. They never supply capabilities. `sync.autoDisableMissingModels` and `sync.missingModelConfirmations` override global policy. Only declare `catalog.completeness` on a verified unfiltered GET with accurate raw count and explicit null end marker. Alternatively use `catalog.singlePage` for a verified public single-page GET with `object=list` and a `data` array. Only enable `catalog.refreshQuery` for public catalogs that accept a cache-busting sync query. Rejected responses cannot advance the streak.
 
             ## Mapping evaluation
 

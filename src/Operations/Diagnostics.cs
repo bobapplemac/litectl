@@ -29,13 +29,14 @@ internal sealed partial class Manager
             var p = manifest.Definition;
             var policy = !p.Enabled || !p.Sync.Enabled ? "suspended"
                 : !(p.Sync.AutoDisableMissingModels ?? settings.AutoDisable) ? "off"
-                : p.Diagnostics?.EndpointPricing == "openuncensored" ? "outage blocking and recovery"
-                : p.Catalog.Completeness == null ? "missing listings warn only" : $"absence threshold {p.Sync.MissingModelConfirmations ?? settings.Threshold}";
+                : !p.Catalog.TracksAbsences ? "missing listings warn only"
+                : $"absence threshold {p.Sync.MissingModelConfirmations ?? settings.Threshold}"
+                  + (p.Diagnostics?.EndpointPricing == "openuncensored" ? " · backend checks" : "");
             var label = p.Enabled ? cache.Catalog(manifest).Label(settings) : "disabled";
             items.Add(new("cache", id, true, $"{label} · auto-disable {policy} · {(state.For(p).Disconnected ? "paused" : "connection untested")}"));
         }
         foreach (var (id, history) in state.Deployments)
-            items.Add(new(id, history.Provider, true, $"{history.Route} · {history.Status ?? "sync unknown"}{(history.OutageBlockedAt != null ? " · outage block" : "")} · verified {history.LastVerified?.ToString("u") ?? "never"}",
+            items.Add(new(id, history.Provider, true, $"{history.Route} · {history.Status ?? "sync unknown"}{(history.MissingScope != null ? " · catalog block" : history.OutageBlockedAt != null ? " · outage block" : "")} · verified {history.LastVerified?.ToString("u") ?? "never"}",
                 Absences: history.Presence?.Absences ?? 0));
         foreach (var (id, excluded) in state.Exclusions)
             items.Add(new(id, excluded.Provider ?? "", true, "Excluded from sync"));

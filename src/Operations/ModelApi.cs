@@ -82,18 +82,30 @@ internal sealed partial class ModelApi(HttpClient http, Settings settings, Func<
 
     private static bool Fresh(HttpResponseMessage response) =>
         response.StatusCode == HttpStatusCode.OK && response.Content.Headers.ContentRange is null
-        && response.Headers.Age.GetValueOrDefault() <= TimeSpan.Zero
+        && (!response.Headers.Contains("Age") || response.Headers.Age == TimeSpan.Zero)
+        && !response.Headers.Any(h => h.Key.ToLowerInvariant() is "x-next-page" or "x-next-cursor" or "x-has-more"
+            or "x-page" or "next-page" or "x-pagination" or "x-pagination-next" or "x-total-pages" or "x-page-count" or "x-total-count")
         && (!response.Headers.TryGetValues("Link", out var links) || !links.Any(value =>
             value.Contains("next", StringComparison.OrdinalIgnoreCase)));
 
-    public async Task<CatalogSnapshot> Catalog(ProviderDefinition provider, CancellationToken cancellation)
+    public async Task<CatalogSnapshot> Catalog(ProviderDefinition provider, CancellationToken cancellation, bool forSync = false)
     {
         bool wholeResponse = false;
         JsonElement json = await Fetch(provider, null, cancellation, response =>
-            wholeResponse = Fresh(response));
+            wholeResponse = Fresh(response), forSync);
         var result = Litectl.Catalog.Normalize(provider, json) with { FreshResponse = wholeResponse };
         if (result.ObservedIds.Count == 0)
             throw new ConfigurationError("The upstream catalog is empty.");
+        if (provider.Catalog.SinglePage)
+        {
+            // Fail closed on envelope changes, including any new pagination or truncation fields.
+            bool complete = wholeResponse && Deployment.Text(json, "object") == "list"
+                && json.EnumerateObject().All(p => p.Name is "object" or "data"
+                    || provider.Id == "openuncensored" && p.Name == "ou" && p.Value.ValueKind == JsonValueKind.Object
+                    && p.Value.EnumerateObject().All(v => v.Name is ("note" or "image_models" or "video_models" or "docs")
+                        && v.Value.ValueKind == JsonValueKind.String));
+            return result with { HasCompleteEnvelope = complete };
+        }
         if (!wholeResponse || provider.Catalog.Completeness is not { } completeness)
             return result;
         var count = Metadata.Read(json, completeness.TotalCountPath);
@@ -102,6 +114,8 @@ internal sealed partial class ModelApi(HttpClient http, Settings settings, Func<
         {
             HasCompleteEnvelope = count.ValueKind == JsonValueKind.Number && count.TryGetInt32(out int total)
                 && total == result.ObservedIds.Count && next.ValueKind == JsonValueKind.Null
+                && !json.EnumerateObject().Any(p => p.Name is "has_more" or "next_cursor" or "pagination"
+                    or "partial" or "truncated" or "error")
         };
     }
 
@@ -155,11 +169,19 @@ internal sealed partial class ModelApi(HttpClient http, Settings settings, Func<
     }
 
     private Task<JsonElement> Fetch(ProviderDefinition provider, string? model, CancellationToken cancellation,
-        Action<HttpResponseMessage>? inspect = null)
+        Action<HttpResponseMessage>? inspect = null, bool forSync = false)
     {
         var request = Request(provider, model);
+        // The nonce is transport-only. The catalog scope must stay stable between independent reads.
+        if (forSync && model == null && provider.Catalog.RefreshQuery)
+        {
+            var url = new UriBuilder(request.Url);
+            var nonce = "_=" + DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            url.Query = url.Query.Length == 0 ? nonce : url.Query[1..] + "&" + nonce;
+            request = request with { Url = url.Uri };
+        }
         IReadOnlyDictionary<string, string> headers = request.Headers;
-        if (model is null && provider.Catalog.Completeness is not null || provider.Diagnostics?.EndpointPricing == "openuncensored")
+        if (model is null && provider.Catalog.TracksAbsences || provider.Diagnostics?.EndpointPricing == "openuncensored")
             headers = new Dictionary<string, string>(headers, StringComparer.OrdinalIgnoreCase) { ["Cache-Control"] = "no-cache" };
         return Send(new HttpMethod(request.Method), request.Url, headers, request.Body?.ToJsonString(),
             model is null ? "Upstream catalog request" : "Upstream model detail request", true, cancellation, inspect);

@@ -163,9 +163,12 @@ internal sealed partial class Tui
         var info = new List<string> { $"{status} · {(binding.Included ? "Included in sync" : binding.Status)}" };
         if (!binding.Included) info.Add(binding.Reason);
         else if (row.Blocked == true && binding.History?.OutageBlockedAt != null)
-            info.Add((binding.Provider!.Sync.AutoDisableMissingModels ?? settings.AutoDisable)
-                ? "Outage · sync will enable on recovery. Choose Manage model → Keep disabled to opt out."
-                : "Outage · automatic recovery is off.");
+        {
+            var reason = binding.History.MissingScope == null ? "Backend outage" : "Missing from catalog";
+            info.Add(reason + ((binding.Provider!.Sync.AutoDisableMissingModels ?? settings.AutoDisable)
+                ? " · sync will enable on recovery. Choose Manage model → Keep disabled to opt out."
+                : " · automatic recovery is off."));
+        }
         if (binding.History?.Presence?.Absences > 0) info.Add($"Missing confirmations   {binding.History.Presence.Absences}");
         if (!row.CanRemove) info.Add("Read-only · remove at the configuration source.");
         info.Add("Upstream    " + row.Model);
@@ -195,7 +198,7 @@ internal sealed partial class Tui
     private void KeepDisabled(Binding binding)
     {
         var manager = Management();
-        Run("Checking outage block", async ct =>
+        Run("Checking automatic block", async ct =>
         {
             await manager.KeepDisabled(binding, ct);
             return true;

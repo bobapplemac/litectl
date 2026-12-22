@@ -6,6 +6,7 @@
   "catalog": {
     "url": "https://openrouter.ai/api/v1/models",
     "method": "GET",
+    "refreshQuery": true,
     "modelsPath": "$.data",
     "modelIdPath": "$.id",
     "authentication": {

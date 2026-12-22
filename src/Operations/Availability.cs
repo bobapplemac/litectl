@@ -13,8 +13,8 @@ internal sealed record CatalogRead(Manifest Manifest, string Scope, CatalogSnaps
         int count = catalog.ObservedIds.Count;
         state.Baselines.TryGetValue(scope, out var last);
         int previous = last?.Count ?? 0;
-        string? warning = manifest.Definition.Catalog.Completeness == null ? "Provider completeness is unverified"
-            : !catalog.HasCompleteEnvelope || count == 0 ? "Incomplete or cached catalog"
+        string? warning = !manifest.Definition.Catalog.TracksAbsences ? "Provider completeness is unverified"
+            : !catalog.FreshResponse || !catalog.HasCompleteEnvelope || count == 0 ? "Incomplete or cached catalog"
             : previous - count > Math.Max(1, previous / 10) ? "Unexpected catalog contraction"
             : null;
         if (warning == null) state.Baselines[scope] = new(count, DateTimeOffset.UtcNow);
@@ -29,7 +29,7 @@ internal sealed record CatalogRead(Manifest Manifest, string Scope, CatalogSnaps
         string route = history.Route;
         if (!enabled || history.Presence?.Scope != Scope || history.AutoBlocked && row.Blocked == false)
             history = history with { Presence = null };
-        if (row.Blocked == false) history = history with { AutoBlocked = false, OutageBlockedAt = null };
+        if (row.Blocked == false) history = history with { AutoBlocked = false, OutageBlockedAt = null, MissingScope = null };
 
         if (Catalog.ObservedIds.Contains(route))
         {
@@ -39,8 +39,8 @@ internal sealed record CatalogRead(Manifest Manifest, string Scope, CatalogSnaps
             bool expired = provider.Diagnostics?.ExpiryPath == "$.expiration_date" && CatalogModel.Past(model?.Expiry);
             if (retired || expired || model is { FreeRoute: true, Expired: true })
             {
-                bool fresh = Catalog.FreshResponse && (provider.Catalog.Completeness == null || Inconclusive == null);
-                if (fresh) history = history with { OutageBlockedAt = null };
+                bool fresh = Catalog.FreshResponse && (!provider.Catalog.TracksAbsences || Inconclusive == null);
+                if (fresh) history = history with { OutageBlockedAt = null, MissingScope = null };
                 if (retired && fresh && settings.AutoRemoveRetired && row.CanWrite)
                     return new(history, $"Explicit retirement {model!.Retirement}", false, true);
                 string reason = retired ? "Route retired" : expired ? "Route expired" : "Free route expired";
@@ -49,9 +49,12 @@ internal sealed record CatalogRead(Manifest Manifest, string Scope, CatalogSnaps
                     : row.Blocked == null ? "block status unknown" : null;
                 return new(history with { Presence = null }, skip == null ? reason : $"{reason} · {skip}", skip == null);
             }
+            bool recover = enabled && history.OutageBlockedAt != null && row.Blocked == true
+                && model is { Expired: false } && Inconclusive == null
+                && (history.MissingScope == null || history.MissingScope == Scope);
             if (provider.Diagnostics?.EndpointPricing == "openuncensored")
             {
-                bool confirmed = Catalog.FreshResponse && model != null && details?.Id == route
+                bool confirmed = Inconclusive == null && model != null && details?.Id == route
                     && details.BackendAvailable != null && details.BackendAvailable == model.BackendAvailable;
                 if (confirmed && model!.BackendAvailable == false)
                 {
@@ -61,15 +64,18 @@ internal sealed record CatalogRead(Manifest Manifest, string Scope, CatalogSnaps
                     return new(history with { Presence = null }, skip == null ? reason : $"{reason} · {skip}", skip == null,
                         OutageAction: skip == null ? ActionKind.OutageDisable : null);
                 }
-                if (confirmed && enabled && history.OutageBlockedAt != null && row.Blocked == true
-                    && model!.BackendAvailable == true && !model.Expired)
-                    return new(history, "Backend online · recovering outage block", false, OutageAction: ActionKind.OutageRecover);
+                recover &= confirmed && model!.BackendAvailable == true;
                 if (!confirmed && (model?.BackendAvailable == false || history.AutoBlocked))
                     return new(history, "Backend availability unverified", false);
             }
             bool returned = history.Presence?.Absences > 0 || history.AutoBlocked;
             var observed = enabled && eligible && Inconclusive == null ? new Presence(Scope, 0, DateTimeOffset.UtcNow)
                 : history.Presence is { } p ? p with { Absences = 0 } : null;
+            if (recover && (history.MissingScope != null || provider.Diagnostics?.EndpointPricing == "openuncensored"))
+                return new(history with { Presence = observed }, history.MissingScope != null ? "Returned to catalog" : "Backend online",
+                    false, OutageAction: ActionKind.OutageRecover);
+            if (history.MissingScope != null && row.Blocked == true && Inconclusive != null)
+                return new(history, "Recovery deferred · " + Inconclusive, false);
             string result = !eligible ? "Present but ineligible" : returned ? "Returned" : "Present";
             if (row.Blocked == true) result += " · blocked, enable manually";
             return new(history with { Presence = observed }, result, false);
@@ -87,6 +93,7 @@ internal sealed record CatalogRead(Manifest Manifest, string Scope, CatalogSnaps
 
         int count = Math.Min(threshold, history.Presence.Absences + 1);
         history = history with { Presence = history.Presence with { Absences = count } };
-        return new(history, $"Missing {count}/{threshold}", count >= threshold);
+        return new(history, $"Missing {count}/{threshold}", count >= threshold,
+            OutageAction: count >= threshold ? ActionKind.CatalogDisable : null);
     }
 }

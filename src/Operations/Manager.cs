@@ -22,7 +22,7 @@ internal sealed record Plan(Intent Intent, Deployment Row, SyncRecord? History, 
     public string Provider => History?.Provider ?? Intent.Provider ?? "";
     public bool? Blocked => Kind switch
     {
-        ActionKind.Disable or ActionKind.AutoDisable or ActionKind.OutageDisable or ActionKind.PauseModel => true,
+        ActionKind.Disable or ActionKind.AutoDisable or ActionKind.OutageDisable or ActionKind.CatalogDisable or ActionKind.PauseModel => true,
         ActionKind.Enable or ActionKind.OutageRecover or ActionKind.ResumeModel => false,
         _ => Row.Blocked
     };

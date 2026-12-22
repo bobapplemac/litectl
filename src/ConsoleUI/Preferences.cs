@@ -153,7 +153,7 @@ internal sealed partial class Tui
     private void Policy() => nav.Push(() => new("Synchronization",
         [
             new("schedule", $"Automatic sync           {(settings.Get<bool>("schedule.enabled") ? Cron.Describe(settings.Schedule) : "Off")}", Schedule),
-            new("enable", $"Auto-disable and recover outages   {OnOff(settings.AutoDisable)}",
+            new("enable", $"Auto-disable and recover models   {OnOff(settings.AutoDisable)}",
                 () => Change("sync.auto_disable_missing_models", !settings.AutoDisable)),
             new("threshold", $"Missing confirmations    {settings.Threshold}",
                 () => Number("sync.missing_model_confirmations", "Confirmations (1–100)")),
@@ -170,14 +170,15 @@ internal sealed partial class Tui
             new("temperature", $"Expose temperature   {OnOff(settings.ExposeTemperature)}",
                 () => Change("sync.expose_temperature", !settings.ExposeTemperature)),
             new("providers", "Provider policies", () => nav.Message("Provider policies",
-                ["Missing models require complete catalogs. Confirmed expiry is immediate. Only outage blocks recover automatically.",
+                ["Sync can restore models after a catalog return or backend recovery. Expired models stay disabled.",
                  .. files.Providers.Values.Select(v =>
                 {
                     var p = v.Definition;
                     var mode = !p.Enabled || !p.Sync.Enabled || state.For(p).Disconnected ? "paused"
                         : !(p.Sync.AutoDisableMissingModels ?? settings.AutoDisable) ? "off"
-                        : p.Diagnostics?.EndpointPricing == "openuncensored" ? "automatic outage blocking and recovery · missing listings warn only"
-                        : p.Catalog.Completeness == null ? "missing listings warn only" : $"absence threshold {p.Sync.MissingModelConfirmations ?? settings.Threshold}";
+                        : !p.Catalog.TracksAbsences ? "missing listings warn only"
+                        : $"absence threshold {p.Sync.MissingModelConfirmations ?? settings.Threshold}"
+                          + (p.Diagnostics?.EndpointPricing == "openuncensored" ? " · backend checks" : "");
                     return $"{p.DisplayName}   {mode}";
                 })]))
         ], ["Saved preferences · open Automatic sync to check the installed job."]));

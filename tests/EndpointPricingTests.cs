@@ -106,7 +106,7 @@ public class EndpointPricingTests : ManagerTests
         var row = Gateway.Add("a");
         var history = new SyncRecord("openference", model.Id, null, Routes.Fingerprint(row), null, DateTimeOffset.UtcNow);
         Availability Check(CatalogModel m, bool fresh) =>
-            new CatalogRead(manifest, "scope", catalog with { Models = [m], FreshResponse = fresh }, "No completeness")
+            new CatalogRead(manifest, "scope", catalog with { Models = [m], FreshResponse = fresh }, fresh ? null : "Cached")
                 .Check(history, row, Config);
         Assert.True(Check(model, true).ShouldBlock);
         Assert.False(Check(model, false).ShouldBlock);

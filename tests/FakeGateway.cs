@@ -75,7 +75,10 @@ internal sealed class FakeGateway : HttpMessageHandler
                 var pricing = Models.FirstOrDefault(m => m?["id"]?.GetValue<string>() == id)?["pricing"];
                 return Json(new { data = new { id, endpoints = new[] { new { pricing } } } });
             }
-            var result = Json(new { data = Models, total_count = Total ?? Models.Count, links = new { next = (string?)null }, secret = "secret-catalog" });
+            var result = uri.Host == "api.openuncensored.com"
+                ? Json(new { @object = "list", data = Models, ou = new { note = "chat", image_models = "images", video_models = "videos", docs = "docs" } })
+                : uri.Host != "openrouter.ai" ? Json(new { @object = "list", data = Models })
+                : Json(new { data = Models, total_count = Total ?? Models.Count, links = new { next = (string?)null }, secret = "secret-catalog" });
             if (Stale) result.Headers.Age = TimeSpan.FromSeconds(60);
             return result;
         }

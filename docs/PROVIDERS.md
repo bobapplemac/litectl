@@ -8,10 +8,10 @@ Start with [the template](../examples/providers/example.json) or one of the exam
 
 | Example | Adapter | Model template | Default credential | Count and end check |
 | --- | --- | --- | --- | --- |
-| [AI/ML API](../examples/providers/aimlapi.json) | `aiml` | `{modelId}` | `aimlapi` | Warn only |
-| [Openference](../examples/providers/openference.json) | `custom_openai` | `{modelId}` | `openference` | Warn only |
+| [AI/ML API](../examples/providers/aimlapi.json) | `aiml` | `{modelId}` | `aimlapi` | Guarded single page |
+| [Openference](../examples/providers/openference.json) | `custom_openai` | `{modelId}` | `openference` | Guarded single page |
 | [OpenRouter](../examples/providers/openrouter.json) | `openrouter` | `{modelId}` | `openrouter` | Eligible if fresh and complete |
-| [OpenUncensored](../examples/providers/openuncensored.json) | `custom_openai` | `{modelId}` | `openuncensored` | Warn only |
+| [OpenUncensored](../examples/providers/openuncensored.json) | `custom_openai` | `{modelId}` | `openuncensored` | Guarded single page |
 
 ## Requests and identity
 
@@ -21,7 +21,7 @@ Use the [schema](provider.schema.json) for editing. The loader also checks paths
 - GET has no body. POST can carry a JSON array or object. `modelDetails` takes one `{modelId}` path token on the catalog origin and uses the same authentication. Explicit header or JSON body variables must use `${PUBLIC_NAME}`. Use `${PUBLIC_NAME:-fallback}` for a default or `$${NAME}` for literal text. Variables never expand recursively.
 - Choose `none`, `bearer` or `api-key` with a designated `header`. Protected catalogs use `source` set to `environment` and a single `${NAME}` reference in `value`. Use a separate credential for this origin. Provider inference keys live in LiteLLM.
 - `litellm` binds a literal API base, routing template, adapter and optional `credentialName`. Set `credentialProvider` to the case-sensitive LiteLLM UI provider identifier for new credentials when it differs from the routing adapter. It defaults to the adapter. New generic providers should use `custom_openai` and `{modelId}`. Specify only supported routing options. Ordering in `variants` determines suffix and display order. Only `routing` variants may be selectable. Match dynamic routes using `identity.dynamicIds`, `dynamicPrefixes` or `dynamicSuffixes`.
-- `identity` paths and optional diagnostics support browsing. They never supply capabilities. `sync.autoDisableMissingModels` and `sync.missingModelConfirmations` override global policy. Only declare `catalog.completeness` on a verified unfiltered GET with accurate raw count and explicit null end marker. Rejected responses cannot advance the streak.
+- `identity` paths and optional diagnostics support browsing. They never supply capabilities. `sync.autoDisableMissingModels` and `sync.missingModelConfirmations` override global policy. Only declare `catalog.completeness` on a verified unfiltered GET with accurate raw count and explicit null end marker. Alternatively use `catalog.singlePage` for a verified public single-page GET with `object=list` and a `data` array. Only enable `catalog.refreshQuery` for public catalogs that accept a cache-busting sync query. Rejected responses cannot advance the streak.
 
 ## Mapping evaluation
 

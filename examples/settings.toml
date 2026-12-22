@@ -15,7 +15,7 @@ include_lab = true
 provider_suffix = "always"
 # Advertise temperature when published by the upstream and thinking is optional. Does not set a sampling value.
 expose_temperature = false
-# Disable confirmed missing or expired routes. Disable and recover confirmed OpenUncensored outages.
+# Disable missing or expired routes and confirmed outages. Restore verified catalog returns and recovered outages.
 auto_disable_missing_models = true
 # Permanently remove included models only on explicit confirmed retirement. Applies to scheduled sync.
 auto_remove_retired_models = false

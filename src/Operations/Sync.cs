@@ -41,7 +41,7 @@ internal sealed partial class Manager
             // Observing a manual enable ends ownership even if the catalog subsequently fails.
             if (binding.Row.Blocked == false && history?.OutageBlockedAt != null && !state.Pending.ContainsKey(id))
             {
-                state.Deployments[id] = history = history with { AutoBlocked = false, OutageBlockedAt = null, Presence = null };
+                state.Deployments[id] = history = history with { AutoBlocked = false, OutageBlockedAt = null, MissingScope = null, Presence = null };
                 binding = binding with { History = history };
             }
             if (binding.Included) { included.Add(binding); continue; }
@@ -79,7 +79,7 @@ internal sealed partial class Manager
                     foreach (var b in group)
                         if (b.History != null) state.Deployments[b.Row.Id] = b.History with { Presence = null };
                 var scope = api.CatalogScope(manifest);
-                read = CatalogRead.Evaluate(manifest, scope, await api.Catalog(provider, token), state);
+                read = CatalogRead.Evaluate(manifest, scope, await api.Catalog(provider, token, forSync: true), state);
             }
             catch (Exception e) when (e is ConfigurationError or ApiError)
             {
@@ -178,7 +178,7 @@ internal sealed partial class Manager
                 PreviewKey = Disk.Hash(JsonSerializer.Serialize(new
                 {
                     original.Fingerprint, original.Route, read.Scope, row.Blocked,
-                    original.OutageBlockedAt,
+                    original.OutageBlockedAt, original.MissingScope,
                     Siblings = availability.ChangesBlock || availability.ShouldRemove
                         ? Routes.Siblings(rows, row).OrderBy(r => r.Id, StringComparer.Ordinal)
                             .Select(r => new { r.Id, Hash = Routes.Sibling(r) }).ToArray()

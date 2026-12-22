@@ -6,6 +6,7 @@
   "catalog": {
     "url": "https://api.openuncensored.com/v1/models",
     "method": "GET",
+    "singlePage": true,
     "modelsPath": "$.data",
     "modelIdPath": "$.id",
     "authentication": {

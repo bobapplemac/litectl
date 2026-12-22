@@ -22,13 +22,13 @@ internal sealed record Exclusion(string Fingerprint, string? Provider);
 internal sealed record SyncRecord(string Provider, string Route, string? Credential, string Fingerprint,
     ModelName? Name, DateTimeOffset Since, Presence? Presence = null, DateTimeOffset? LastVerified = null,
     string? Status = null, bool AutoBlocked = false, string? Review = null,
-    DateTimeOffset? OutageBlockedAt = null);
+    DateTimeOffset? OutageBlockedAt = null, string? MissingScope = null);
 
 [JsonConverter(typeof(JsonStringEnumConverter<ActionKind>))]
 internal enum ActionKind
 {
     Add, Rename, Enable, Disable, Remove, Sync, AutoDisable, CreateKey, UpdateKey,
-    PauseModel, ResumeModel, Path, OutageDisable, OutageRecover,
+    PauseModel, ResumeModel, Path, OutageDisable, OutageRecover, CatalogDisable,
     [JsonStringEnumMemberName("Adopt")] LegacyAdopt // Only for recovery of interrupted beta 1 writes.
 }
 
@@ -155,6 +155,7 @@ internal sealed class State
         && Deployment.ValidIdentity(row.Route) && row.Fingerprint.Length == 64 && (row.Name == null || Valid(row.Name))
         && (row.Credential == null || NamedCredential.Valid(row.Credential))
         && (row.OutageBlockedAt == null || row.AutoBlocked && row.OutageBlockedAt != default(DateTimeOffset))
+        && (row.MissingScope == null || row.OutageBlockedAt != null && row.MissingScope.Length == 64)
         && (row.Presence == null || row.Presence.Absences >= 0 && row.Presence.Scope.Length == 64);
 
     private void Validate(Settings settings)
@@ -174,6 +175,7 @@ internal sealed class State
                 || p.Value.Fingerprint != null && p.Value.Fingerprint.Length != 64
                 || p.Value.Action is not (ActionKind.Remove or ActionKind.CreateKey or ActionKind.UpdateKey)
                     && (p.Value.Fields == null || p.Value.History == null && p.Value.Fingerprint == null)
+                || p.Value.Action == ActionKind.CatalogDisable && p.Value.History?.Presence == null
                 || p.Value.History != null && !Valid(p.Value.History)
                 || p.Value.Fields?.Keys.Any(f => !Metadata.Fields.ContainsKey(f)) == true))
             throw new JsonException();

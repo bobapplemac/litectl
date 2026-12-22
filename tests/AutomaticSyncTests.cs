@@ -34,7 +34,7 @@ public class AutomaticSyncTests : ManagerTests
         var second = await Manager.Sync(false, null, default);
         Assert.Equal(2, second.Length);
         Assert.All(second, r => Assert.True(r.Success, r.Result));
-        Assert.Single(Gateway.Calls, c => c == "GET /api/v1/models");
+        Assert.Single(Gateway.Calls, c => c.StartsWith("GET /api/v1/models?_="));
         Assert.Equal("PATCH /model/later/update", Assert.Single(Gateway.Writes));
     }
 

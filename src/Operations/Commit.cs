@@ -62,7 +62,7 @@ internal sealed partial class Manager
             throw new ConfigurationError(Changed);
         state.Deployments[live.Id] = current.History with
         {
-            AutoBlocked = false, OutageBlockedAt = null, Status = "Kept disabled manually"
+            AutoBlocked = false, OutageBlockedAt = null, MissingScope = null, Status = "Kept disabled manually"
         };
         state.Save(settings);
     }
@@ -76,7 +76,7 @@ internal sealed partial class Manager
         var remove = plan.Kind == ActionKind.Remove;
         var providerChange = plan.Kind is ActionKind.PauseModel or ActionKind.ResumeModel;
         var block = providerChange || plan.Kind is ActionKind.Enable or ActionKind.Disable or ActionKind.AutoDisable
-            or ActionKind.OutageDisable or ActionKind.OutageRecover;
+            or ActionKind.OutageDisable or ActionKind.CatalogDisable or ActionKind.OutageRecover;
         if (state.Pending.ContainsKey(id)) throw new ConfigurationError("Review the pending write before continuing.");
 
         settings.CheckCurrent();
@@ -128,7 +128,8 @@ internal sealed partial class Manager
                 var bound = providerChange ? routes.BindForPause(current) : routes.Bind(current);
                 if (plan.Kind == ActionKind.OutageRecover &&
                     (current.Blocked != true || bound.History?.OutageBlockedAt == null
-                     || bound.History.OutageBlockedAt != history?.OutageBlockedAt || state.ProviderBlocks.ContainsKey(id)))
+                     || bound.History.OutageBlockedAt != history?.OutageBlockedAt || bound.History.MissingScope != history.MissingScope
+                     || state.ProviderBlocks.ContainsKey(id)))
                     throw new ConfigurationError(Changed);
                 var manualBlock = providerChange || plan.Kind is ActionKind.Enable or ActionKind.Disable;
                 if (bound.Provider?.Id != plan.Provider || !(manualBlock ? bound.CanToggle : bound.Included))
@@ -213,12 +214,17 @@ internal sealed partial class Manager
         else if (pending.History is { } history)
         {
             if (history.Since == default) history = history with { Since = pending.Started };
-            if (pending.Action == ActionKind.Enable) history = history with { Presence = null, AutoBlocked = false, OutageBlockedAt = null, Status = "Enabled manually" };
-            if (pending.Action == ActionKind.Disable) history = history with { AutoBlocked = false, OutageBlockedAt = null, Status = "Disabled manually" };
-            if (pending.Action is ActionKind.AutoDisable or ActionKind.OutageDisable)
-                history = history with { AutoBlocked = true, OutageBlockedAt = pending.Action == ActionKind.OutageDisable ? pending.Started : null };
+            if (pending.Action == ActionKind.Enable) history = history with { Presence = null, AutoBlocked = false, OutageBlockedAt = null, MissingScope = null, Status = "Enabled manually" };
+            if (pending.Action == ActionKind.Disable) history = history with { AutoBlocked = false, OutageBlockedAt = null, MissingScope = null, Status = "Disabled manually" };
+            if (pending.Action is ActionKind.AutoDisable or ActionKind.OutageDisable or ActionKind.CatalogDisable)
+                history = history with
+                {
+                    AutoBlocked = true,
+                    OutageBlockedAt = pending.Action == ActionKind.AutoDisable ? null : pending.Started,
+                    MissingScope = pending.Action == ActionKind.CatalogDisable ? pending.History!.Presence!.Scope : null
+                };
             if (pending.Action == ActionKind.OutageRecover)
-                history = history with { Presence = null, AutoBlocked = false, OutageBlockedAt = null, Status = "Enabled after outage" };
+                history = history with { AutoBlocked = false, OutageBlockedAt = null, MissingScope = null, Status = "Automatically re-enabled" };
             if (pending.Decision != null) state.Decisions[Registry.Key(history.Provider, history.Route)] = pending.Decision;
             state.Deployments[pending.Target] = history;
         }
