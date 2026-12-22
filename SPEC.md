@@ -1,6 +1,6 @@
 # litectl — product and engineering specification
 
-**Beta specification.** This document defines the first stable release. See [the compatibility report](docs/COMPATIBILITY.md) for verified behavior and limitations.
+**Product specification.** This document defines the first stable release. See [the compatibility report](docs/COMPATIBILITY.md) for verified behavior and limitations.
 
 ## 1. Purpose and scope
 

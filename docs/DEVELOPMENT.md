@@ -1,6 +1,6 @@
 # Building and releasing litectl
 
-Use Linux, Git and the .NET 10 SDK. Ordinary builds and tests require no gateway credentials or Docker. Restore downloads the pinned packages. After restore the test and reference commands work offline.
+Use Linux, Git and the .NET 10 SDK. Run `make` or `make help` to list the available targets. Ordinary builds and tests require no gateway credentials or Docker. Restore downloads the pinned packages. After restore the test and reference commands work offline.
 
 ```sh
 dotnet restore Litectl.slnx
@@ -41,22 +41,13 @@ dotnet publish src/Litectl.csproj -c Release -r linux-arm64 --self-contained tru
 artifacts/x64/litectl --version
 ```
 
-For an ordinary beta review, copy the matching executable into a private, writable folder as `litectl`. Run it there and keep runtime files outside source control. The build reports `dev` until the release process supplies a revision.
+For a local review, copy the matching executable into a private, writable folder as `litectl`. Run it there and keep runtime files outside source control. The build reports `dev` until the release process supplies a revision.
 
 ## Distribution
 
-A release operator must provision the verification pin before the first signed release. This checkout initially contains an unconfigured pin. Verification fails closed without it. Keep private signing material outside this tree. For a new key, use a private directory, restrictive permissions and a secure backup. Do not replace an existing private key.
+The installer and executable pin the release public key. Keep the matching signing key in `~/.config/litectl/release.pem` with mode 0600, outside the checkout. Back it up securely. Do not generate a replacement for routine releases.
 
-```sh
-umask 077
-dir="$HOME/.config/litectl"
-mkdir -p "$dir"
-test ! -e "$dir/release.pem" && openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out "$dir/release.pem"
-openssl pkey -in "$dir/release.pem" -pubout -out "$dir/release.pub"
-tools/pin-key.sh "$dir/release.pub"
-```
-
-Review and commit the public pin in `install.sh`. The application embeds that exact installer. An existing key can be used through the `LITECTL_SIGNING_KEY` path. Changing the pin requires planning a trust transition for already-installed binaries. Never put a private key into a release, commit or build log.
+Use `tools/pin-key.sh /path/to/release.pub` only when deliberately provisioning a new public key in `install.sh`. The application embeds that exact installer. An existing key can be used through the `LITECTL_SIGNING_KEY` path. Changing the pin requires planning a trust transition for already-installed binaries. Never put a private key into a release, commit or build log.
 
 The [GitHub releases API](https://docs.github.com/en/rest/releases/releases#list-releases) supplies published revisions. The installer and updater compare `rN` numerically and exclude drafts and prereleases by default. Use `--revision rN` to choose a published tag explicitly. An installed newer stable version never downgrades implicitly. The updater requires interactive confirmation before downgrading.
 
@@ -66,7 +57,7 @@ Release assets are `litectl-linux-x64`, `litectl-linux-arm64`, `SHA256SUMS` and 
 
 ## Bootstrap after publication
 
-The bootstrap depends on Bash, curl, Python 3 for release listing, OpenSSL, coreutils, util-linux and sudo for protected placement. Inspect `install.sh` and verify its pin against a trusted copy first. Running a script from a moving branch trusts that branch and GitHub transport. A checksum signature covers the release artifacts only. The README should feature the one-line command from [SPEC.md](../SPEC.md#9-installation-and-updates) when the signed stable release is available.
+The bootstrap depends on Bash, curl, Python 3 for release listing, OpenSSL, coreutils, util-linux and sudo for protected placement. Inspect `install.sh` and verify its pin against a trusted copy first. Running a script from a moving branch trusts that branch and GitHub transport. A checksum signature covers the release artifacts only. Use the following steps to inspect the script before running it.
 
 ```sh
 curl -fsSLo install.sh https://raw.githubusercontent.com/bobapplemac/litectl/main/install.sh

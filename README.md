@@ -2,7 +2,7 @@
 
 A keyboard-first console for LiteLLM. Find one model, compare providers, register the route you want and keep its advertised metadata current.
 
-## Try the beta
+## Run from source
 
 On Linux with the .NET 10 SDK, run from the checkout.
 
@@ -12,7 +12,7 @@ dotnet run --project src/Litectl.csproj
 
 A self-contained review binary needs no SDK. Put it in its own writable directory and run `./litectl` as your normal user. Choose **Browse public catalogs** to try the console without a gateway. Search for `Qwen4 35` or a provider's exact model ID. Use **Work offline** to browse an existing cache.
 
-**Release status** · Development builds report `dev`. No stable GitHub release is required for local testing. The [installer](install.sh) and `litectl update` require a release signing pin and signed assets. See [distribution](docs/DEVELOPMENT.md#distribution) before using the bootstrap path.
+Development builds report `dev`. See [distribution](docs/DEVELOPMENT.md#distribution) for release instructions.
 
 ## What it manages
 
@@ -32,7 +32,7 @@ A self-contained review binary needs no SDK. Put it in its own writable director
 | Up / Down / Enter | Move and open |
 | 1–9, 0 | Open a visible choice in a single-choice menu of up to ten items. 0 selects the tenth. |
 | / | Search a menu. In a results list just type, including digits and spaces. |
-| F2 / F3 / F4 in Catalog | Sort, filter or refresh. Enter compares provider offerings. |
+| F2 / F3 / F4 in Catalog | Sort, filter or refresh. Enter opens details or compares multiple offerings. |
 | F2 / F3 / F4 in View models | Sort, filter or select models for sync |
 | Space / Ctrl+A / Enter in batch selection | Toggle one row, toggle all matches, review the selection |
 | PgUp / PgDn | Scroll details or page through results |

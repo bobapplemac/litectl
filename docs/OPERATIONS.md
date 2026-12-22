@@ -2,7 +2,7 @@
 
 ## First run
 
-Use a test gateway first. The management target tested for this beta was LiteLLM 1.112.2 with database models enabled and a loaded router. See the [operation-by-operation evidence](COMPATIBILITY.md). A never-initialized router returned HTTP 500 in the lab. Check LiteLLM's own health and initialization before retrying setup.
+Use a test gateway first. The management target tested for this release was LiteLLM 1.112.2 with database models enabled and a loaded router. See the [operation-by-operation evidence](COMPATIBILITY.md). A never-initialized router returned HTTP 500 in the lab. Check LiteLLM's own health and initialization before retrying setup.
 
 1. Back up the gateway using your normal LiteLLM procedure. Record important public aliases and client references. Stop any existing litellm-model-sync worker or overlapping scheduled sync. Keep it stopped while litectl manages those rows.
 2. Open `litectl`. Choose **Connect to LiteLLM** and enter the gateway URL and a dedicated revocable management key. Enter checks inventory access before saving. Use HTTPS or an explicitly trusted private HTTP address. Do not use a master key. Each gateway change requires a new key selection.
