@@ -37,8 +37,7 @@ A self-contained review binary needs no SDK. Put it in its own writable director
 | PgUp / PgDn | Scroll details or page through results |
 | Left / Right, Home / End | Move within a field. Backspace and Delete edit at the cursor. |
 | Esc | Clear a search, cancel an edit or go back. At a tab root, ask before quitting. |
-| Q | Quit immediately outside text entry and search |
-| Ctrl+C | Cancel active work or exit |
+| Ctrl+C | Ask before quitting from any screen. During an active operation, cancel the work safely. |
 
 Breadcrumbs below the tabs show your path, such as `Models > All models > Ergo 1.0`. On narrow screens, `...` stands for earlier steps. Confirmations start on Cancel. Select the action and press Enter to approve it. Numeric shortcuts cannot confirm. Use a terminal of at least 80×24.
 

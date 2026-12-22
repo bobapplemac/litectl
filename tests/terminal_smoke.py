@@ -71,6 +71,8 @@ try:
     expect(b"All models", b"1")
     expect(b"Qwen 4_", b"Qwen 4")
     expect(b"Qwen _", b"\x7f")
+    expect(b"Quit litectl?", b"\x03")
+    expect(b"Type to filter", b"\r")
     expect(b"View models", b"\x1b[Z")
     expect(b"Models > ", b"1")
     expect(b"Model path", b"\x1bOQ")
@@ -89,7 +91,9 @@ try:
     expect(b"Quit litectl?", b"\x1b")
     expect(b"> Quit", b"\x1b[C")
     expect(b"Search models", b"\x1b")
-    os.write(master, b"q")
+    expect(b"Quit litectl?", b"qQ\x03")
+    expect(b"> Quit", b"\x1b[C")
+    os.write(master, b"\r")
     assert process.wait(timeout=10) == 0
     assert termios.tcgetattr(slave) == original, "Terminal mode was not restored"
     assert b"private-test" not in capture

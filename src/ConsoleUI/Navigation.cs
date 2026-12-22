@@ -125,7 +125,7 @@ internal readonly record struct Key(TerminalKey Code, string Text = "", bool Shi
         TerminalSignalEvent => new(TerminalKey.Unknown, "c", Control: true),
         _ => new(TerminalKey.Unknown)
     };
-    public bool Interrupt => Control && Text is "c" or "C" || Text == "\u0003";
+    public bool Interrupt => !Paste && (Control && Text is "c" or "C" || Text == "\u0003");
 }
 
 // All changes to screen state happen on the event loop. No key is bound to a destructive action directly.
@@ -149,6 +149,7 @@ internal sealed class Navigation(params Page[] roots)
     public int MaxScroll { get; set; }
     public string Notice { get; set; } = "";
 
+    private void AskToQuit() { QuitPrompt = true; QuitSelected = false; }
     public void Exit() { CancelEdit(); Quit = true; }
     public void Go(int tab) { CancelEdit(); QuitPrompt = false; Tab = tab; }
     public void Push(Func<View> content, bool results = false) => pages[Tab].Push(new(content, results));
@@ -170,7 +171,7 @@ internal sealed class Navigation(params Page[] roots)
     }
 
     public void Message(string title, params string[] lines) =>
-        Push(() => new(title, [], lines, "[PgUp/PgDn] Scroll  [Esc] Back  [Q] Quit"));
+        Push(() => new(title, [], lines, "[PgUp/PgDn] Scroll  [Esc] Back  [Ctrl+C] Quit"));
 
     public void Confirm(string title, string[] details, string action, Action accept, Choice? alternative = null)
     {
@@ -197,8 +198,7 @@ internal sealed class Navigation(params Page[] roots)
         Notice = "";
         if (key.Interrupt)
         {
-            if (Input != null) CancelEdit();
-            else Quit = true;
+            AskToQuit();
             return;
         }
         if (QuitPrompt)
@@ -206,8 +206,11 @@ internal sealed class Navigation(params Page[] roots)
             if (key.Code == TerminalKey.Escape) QuitPrompt = false;
             else if (key.Code is TerminalKey.Left or TerminalKey.Up) QuitSelected = false;
             else if (key.Code is TerminalKey.Right or TerminalKey.Down) QuitSelected = true;
-            else if (key.Code == TerminalKey.Enter) { Quit = QuitSelected; QuitPrompt = false; }
-            else if (!key.Paste && key.Text is "q" or "Q") Exit();
+            else if (key.Code == TerminalKey.Enter)
+            {
+                QuitPrompt = false;
+                if (QuitSelected) Exit();
+            }
             return;
         }
         if (key.Code == TerminalKey.Tab)
@@ -249,7 +252,7 @@ internal sealed class Navigation(params Page[] roots)
                 page.Search("");
                 page.Searching = page.Results;
             }
-            else if (AtRoot) { QuitPrompt = true; QuitSelected = false; }
+            else if (AtRoot) AskToQuit();
             else Back();
             return;
         }
@@ -287,7 +290,6 @@ internal sealed class Navigation(params Page[] roots)
             return;
         }
         if (!page.Confirm && !key.Paste && key.Text == "/") { page.Searching = true; return; }
-        if (!page.Searching && !key.Paste && key.Text is "q" or "Q") { Quit = true; return; }
 
         var choices = page.Filter(view);
         int n = choices.Length;

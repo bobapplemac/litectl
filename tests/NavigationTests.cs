@@ -12,7 +12,7 @@ public class NavigationTests
     }
 
     [Fact]
-    public void RootEscapeAsksOnEveryTabAndQStillQuits()
+    public void RootEscapeAsksOnEveryTabAndOnlyConfirmationQuits()
     {
         var nav = Build();
         for (int tab = 0; tab < 2; tab++)
@@ -35,13 +35,62 @@ public class NavigationTests
         nav.Handle(new(TerminalKey.Down));
         nav.Handle(new(TerminalKey.Enter));
         Assert.True(nav.Quit);
-        nav = Build();
+    }
+
+    [Fact]
+    public void QNeverQuitsAndInterruptRequiresExplicitConfirmation()
+    {
+        var nav = Build();
         nav.Handle(Key.TextKey("q"));
-        Assert.True(nav.Quit);
-        nav = Build();
         nav.Push(() => new("Details", []));
         nav.Handle(Key.TextKey("Q"));
+        Assert.False(nav.Quit);
+        Assert.False(nav.QuitPrompt);
+        nav.Handle(new(TerminalKey.Unknown, "c", Control: true));
+        Assert.True(nav.QuitPrompt);
+        Assert.False(nav.QuitSelected);
+        nav.Handle(new(TerminalKey.Right));
+        nav.Handle(Key.TextKey("q"));
+        Assert.False(nav.Quit);
+        Assert.True(nav.QuitPrompt);
+        nav.Handle(Key.TextKey("\u0003"));
+        nav.Handle(new(TerminalKey.Enter));
+        Assert.False(nav.Quit);
+        Assert.False(nav.QuitPrompt);
+        Assert.Equal("Details", nav.Page.Label);
+        nav.Handle(Key.TextKey("\u0003"));
+        nav.Handle(new(TerminalKey.Right));
+        nav.Handle(new(TerminalKey.Enter));
         Assert.True(nav.Quit);
+    }
+
+    [Fact]
+    public void QuitPromptPreservesSearchAndMaskedEditUntilConfirmed()
+    {
+        var nav = Build();
+        nav.Push(() => new("Search", []), results: true);
+        nav.Handle(Key.TextKey("Qwen"));
+        nav.Handle(Key.TextKey("\u0003"));
+        Assert.True(nav.QuitPrompt);
+        nav.Handle(new(TerminalKey.Escape));
+        Assert.Equal("Qwen", nav.Page.Query);
+        nav.Ask("Key", "", _ => Assert.Fail(), true);
+        nav.Handle(Key.TextKey("qQ"));
+        nav.Handle(new(TerminalKey.Left));
+        var editor = nav.Input!;
+        nav.Handle(Key.TextKey("\u0003"));
+        Assert.True(nav.QuitPrompt);
+        Assert.DoesNotContain("qQ", string.Join(' ', Frame.Render(nav, 80, 24, "blue")));
+        nav.Handle(new(TerminalKey.Enter));
+        Assert.Same(editor, nav.Input);
+        Assert.Equal(1, editor.Cursor);
+        Assert.Equal("qQ", editor.Value.ToString());
+        nav.Handle(Key.TextKey("\u0003"));
+        nav.Handle(new(TerminalKey.Right));
+        nav.Handle(new(TerminalKey.Enter));
+        Assert.True(nav.Quit);
+        Assert.Null(nav.Input);
+        Assert.True(editor.Value.IsEmpty);
     }
 
     [Fact]

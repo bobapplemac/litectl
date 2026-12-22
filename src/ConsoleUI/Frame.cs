@@ -29,7 +29,11 @@ internal static partial class Frame
     {
         columns = Math.Clamp(columns, 1, 400);
         rows = Math.Clamp(rows, 1, 200);
-        if (columns < 36 || rows < 10) return [Crop("Enlarge terminal · Ctrl+C exits", columns - 1)];
+        if (columns < 36 || rows < 10)
+        {
+            string prompt = nav.QuitSelected ? "Quit litectl?  Cancel  > Quit" : "Quit litectl?  > Cancel  Quit";
+            return [Crop(nav.QuitPrompt ? prompt : "Enlarge terminal · [Ctrl+C] Quit", columns - 1)];
+        }
         int width = columns - 4;
         var screen = new string[rows];
         Array.Fill(screen, "");
@@ -107,17 +111,17 @@ internal static partial class Frame
                 Line(r++, (focus ? "> " : "  ") + number + choices[i + page.Top].Label, focus ? Bold + accent : choices[i + page.Top].Warning && accent != "" ? "\x1b[33m" : "");
             }
             string shortcut = page.Numbered(view, n) ? (n == 10 ? "[1–9,0] " : n == 1 ? "[1] " : $"[1–{n}] ") : "";
-            footer = page.Confirm ? "[↑/↓] Select  [Enter] Confirm  [Esc] Cancel  [Q] Quit"
+            footer = page.Confirm ? "[↑/↓] Select  [Enter] Confirm  [Esc] Cancel  [Ctrl+C] Quit"
                 : page.Searching ? "Type to filter  [Enter] Open  [Esc] Clear/back  [Tab] Switch"
-                : nav.AtRoot ? shortcut + "[Enter] Open  [/] Search  [Tab] Switch  [Esc] Exit  [Q] Quit"
-                : shortcut + "[Enter] Open  [/] Search  [Esc] Back  [Tab] Switch  [Q] Quit";
-            if (n == 0 && !page.Searching) footer = "[Enter/Esc] Back  [Q] Quit";
+                : nav.AtRoot ? shortcut + "[Enter] Open  [/] Search  [Tab] Switch  [Ctrl+C] Quit"
+                : shortcut + "[Enter] Open  [/] Search  [Esc] Back  [Tab] Switch  [Ctrl+C] Quit";
+            if (n == 0 && !page.Searching) footer = "[Enter/Esc] Back  [Ctrl+C] Quit";
             if (view.Hint != null && (!page.Searching || view.Apply != null)) footer = view.Hint;
             if (n > nav.Visible) footer = $"{page.Index + 1}/{n}   " + footer;
         }
 
         Line(rows - 2, busy ?? (nav.Notice.Length > 0 ? nav.Notice : status), accent);
-        Line(rows - 1, busy != null ? "[Esc] Cancel" : footer, Dim);
+        Line(rows - 1, busy != null ? "[Esc/Ctrl+C] Cancel" : footer, Dim);
         if (nav.QuitPrompt)
         {
             int middle = rows / 2;
@@ -129,7 +133,7 @@ internal static partial class Frame
             string Button(string title, bool selected) => selected ? accent + Bold + "> " + title + Reset : "  " + title;
             screen[middle + 1] = pad + "|    " + Button("Cancel", !nav.QuitSelected)
                 + "     " + Button("Quit", nav.QuitSelected) + "     |";
-            Line(rows - 1, "[←/→] Choose  [Enter] Select  [Esc] Cancel  [Q] Quit", Dim);
+            Line(rows - 1, "[←/→] Choose  [Enter] Select  [Esc] Cancel", Dim);
         }
         return screen;
     }
