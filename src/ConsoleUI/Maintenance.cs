@@ -9,6 +9,7 @@ internal sealed partial class Tui
     public string? InstallRevision { get; private set; }
     private UpdateCheck? update;
     private string? updateError;
+    private string? AvailableUpdate => update?.Latest is { } tag && Releases.Number(tag) > Releases.Number(Program.Revision) ? tag : null;
 
     private void CheckAutomatically()
     {
@@ -56,6 +57,9 @@ internal sealed partial class Tui
             };
             if (update?.Latest is { } latest && Releases.Number(latest) > Releases.Number(Program.Revision))
             {
+                choices.Insert(0, new("notes", "Read release notes · " + latest, () => Run("Reading release notes",
+                    ct => new Releases(client, Program.Revision).Notes(latest, ct),
+                    text => nav.Message("Release notes · " + latest, text.Split('\n')))));
                 choices.Insert(0, new("install", "Install " + latest, () => nav.Confirm($"Update to {latest}?",
                     ["Close the console, verify the release checksums and replace the executable.",
                      "Installation may request elevation. Your settings and data stay in place."], "Exit and update", () =>

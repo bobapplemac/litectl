@@ -42,10 +42,15 @@ internal sealed partial class Manager
             items.Add(new(id, excluded.Provider ?? "", true, "Excluded from sync"));
         foreach (var pending in state.Pending.Values)
             items.Add(new(pending.Target, pending.Provider, true, $"Pending {pending.Action} since {pending.Started:u} · review in Models"));
-        var sync = state.LastSync?.ToString("u") ?? "never";
+        var timeline = SyncHistory.Read(settings);
+        var last = timeline.Runs.FirstOrDefault(r => r.Full);
+        var sync = last != null ? $"last full sync {last.End:u} · {last.Summary}"
+            : timeline.Runs.Length == 0 && state.LastSync != null ? $"last sync {state.LastSync:u} · scope unknown"
+            : "no recent full sync";
+        if (timeline.LastSuccess != null) sync += $" · last successful full sync {timeline.LastSuccess:u}";
         int suspended = state.Deployments.Values.Count(m => m.Review != null);
         return new("status", files.Errors.Count == 0,
-            $"Local state · {state.Deployments.Count} with history · {state.Exclusions.Count} excluded · last sync {sync} · {state.Pending.Count} pending · {suspended} suspended", [.. items]);
+            $"Local state · {state.Deployments.Count} with history · {state.Exclusions.Count} excluded · {sync} · {state.Pending.Count} pending · {suspended} suspended", [.. items]);
     }
 
     public async Task<Report> Doctor(CancellationToken token)

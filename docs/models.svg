@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1104 396" role="img" aria-label="litectl model list using sample data"><rect width="100%" height="100%" rx="12" fill="#10151a"/><g font-family="DejaVu Sans Mono, monospace" font-size="16" xml:space="preserve">
+<text x="22" y="35" fill="#a2b1bf">  Models   Catalog   Providers   Settings                                                    litectl dev</text>
+<text x="22" y="58" fill="#a2b1bf">  Models &gt; All models</text>
+<text x="22" y="81" fill="#a2b1bf">  6 models · 6 included in sync · Sort by Model path</text>
+<text x="22" y="104" fill="#e2e9f1">  Search  _</text>
+<text x="22" y="127" fill="#e2e9f1">    Display name                      Model path</text>
+<text x="22" y="150" fill="#e2e9f1">    Qwen3.8 Flash · OpenRouter        openrouter/alibaba/qwen3.8-flash</text>
+<text x="22" y="173" fill="#e2e9f1">    Qwen4 Max · OpenRouter            openrouter/alibaba/qwen4-max</text>
+<text x="22" y="196" fill="#e2e9f1">    Ergo 1.0 · OpenRouter             openrouter/amazon/ergo-1.0</text>
+<text x="22" y="219" fill="#e2e9f1">  &gt; DeepSeek V4.1 Flash · OpenRouter  openrouter/deepseek/deepseek-v4.1-flash</text>
+<text x="22" y="242" fill="#e2e9f1">    Kimi K3.1 (Pro) · OpenRouter      openrouter/moonshotai/kimi-k3.1-pro                       Disabled</text>
+<text x="22" y="265" fill="#e2e9f1">    GLM-5.4 · OpenRouter              openrouter/z-ai/glm-5.4</text>
+<text x="22" y="288" fill="#e2e9f1"></text>
+<text x="22" y="311" fill="#e2e9f1"></text>
+<text x="22" y="334" fill="#e2e9f1"></text>
+<text x="22" y="357" fill="#e2e9f1">⠴ Sent path to terminal clipboard (OSC 52) · openrouter/deepseek/deepseek-v4.1-flash</text>
+<text x="22" y="380" fill="#a2b1bf">  [F2] Sort  [F3] Filter  [F4] Select  [F5] Copy path  [Enter] Details  [Esc] Back</text>
+</g></svg>

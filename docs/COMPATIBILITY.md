@@ -1,6 +1,12 @@
 # Compatibility and verification
 
-## Phase 0 · 2026-12-21
+## Supported surface
+
+Use Linux x64 or ARM64 with glibc. The self-contained build uses invariant globalization. See [runtime requirements](DEVELOPMENT.md#standalone-development-builds) and [operational limits](OPERATIONS.md#authoritative-sync). Run `litectl doctor` to check read access on a specific gateway. Write and inference grants require separate evidence.
+
+## Management contracts
+
+The table records the tested baseline. Permission names and response shapes may vary by deployment.
 
 Disposable, single-instance LiteLLM 1.112.2 (official AMD64 image at `sha256:3c608333c550304e7fbfa2bcfc0cb9d6a901bba99d9b797d0ea1e3dcb268ed6f`) with database models enabled, temporary PostgreSQL 16.11 and internal networking. Version checked via OpenAPI. Examined the installed [management handlers](https://github.com/BerriAI/litellm/blob/9188ff7f8306f9be0ccf5f70fd6481d4c80c19ac/litellm/proxy/management_endpoints/model_management_endpoints.py) and [credential handlers](https://github.com/BerriAI/litellm/blob/9188ff7f8306f9be0ccf5f70fd6481d4c80c19ac/litellm/proxy/credential_endpoints/endpoints.py). Synthetic lab administration bootstrapped a separate admin-owned virtual key. All contract probes below used that virtual key. No production credentials, inference or shared database.
 
@@ -17,11 +23,15 @@ Disposable, single-instance LiteLLM 1.112.2 (official AMD64 image at `sha256:3c6
 
 Use a dedicated revocable management identity. Test concrete grants on the intended version. A successful read never establishes mutation permission. Earlier tests with `litellm-model-sync` documented path grants covering more than one method, additional rights needed for credential enumeration, and no effective conditional PATCH. A local lock cannot exclude GUI changes during a server write. Automatic metadata and availability updates are limited to recognized global database deployments. Explicit removal uses the [database ID endpoint](https://github.com/BerriAI/litellm/blob/9188ff7f8306f9be0ccf5f70fd6481d4c80c19ac/litellm/proxy/management_endpoints/model_management_endpoints.py#L3054-L3175) independently of provider support. Scope and permission still apply.
 
-## Catalog evidence
+## Historical verification
+
+The following observations describe specific lab runs, fixtures and client versions. Consult the [current operations guide](OPERATIONS.md) for present behavior.
+
+### Catalog evidence
 
 Read public manifests' endpoints with an identifying user agent. [OpenRouter](https://openrouter.ai/api/v1/models) returned 480 raw rows, total_count 480 and null links.next. The sampled response had positive Age despite no-cache, so that fetch cannot count toward a block. Only fresh unfiltered responses passing all guards qualify. [Openference](https://api.openference.com/v1/models) returned 69, [AI/ML API](https://api.aimlapi.com/v1/models?type=openai%2Fchat-completions&include=modalities,capabilities) 352, [OpenUncensored](https://api.openuncensored.com/v1/models) 68. Those three lacked total counts and were warning-only in the original checks. See the updated policy below. Counts can change. [models.dev](https://models.dev/catalog.json) supplies identity evidence only.
 
-## Second beta checks · 2026-12-22
+### Second beta checks · 2026-12-22
 
 An isolated LiteLLM 1.112.2 process with temporary PostgreSQL data served an existing configuration row and two database deployments with the same public alias. A dedicated temporary virtual key exercised the console and CLI. An external provider manifest directed the catalog to a loopback fixture. No paid inference was involved.
 
@@ -31,7 +41,7 @@ An isolated LiteLLM 1.112.2 process with temporary PostgreSQL data served an exi
 - Read-only comparison against an authorized development gateway found 26 deployments with identical titles in LiteLLM and the external plugin cache. Both builds previewed the same deployment IDs without gateway or local file changes. A preview gives no evidence of write grants.
 - The Linux x64 container and Debian 13 ARM64 guest under QEMU passed the terminal smoke test and the installer, upgrade, downgrade rejection and rollback scenarios. An isolated unreachable gateway correctly failed both preview and sync without any prior local history.
 
-## OpenCode display names
+### OpenCode display names
 
 Both litectl and the predecessor use `model_info.display_name`. In fresh, network-isolated OpenCode profiles we replayed the 26 sanitized alias/title pairs from the read-only check. A mock LiteLLM endpoint also advertised exactly `low` and `high` as effort levels. The table compares resolved `/api/model` entries by ID after external plugin discovery.
 
@@ -43,7 +53,7 @@ Both litectl and the predecessor use `model_info.display_name`. In fresh, networ
 
 The [2.6.6 built-in provider](https://github.com/anomalyco/opencode/blob/v2.6.6/packages/core/src/plugin/provider/litellm.ts#L356-L381) uses the alias as the model name. Separate fixtures with both old and new alias formats reproduced this behavior. The external plugin cached the expected labels in both cases. Disabling only the competing provider retained the exact IDs. See [OpenCode discovery](OPERATIONS.md#opencode-discovery) for configuration and checks. A real OpenCode 2.6.6 terminal session in a pseudo-terminal reproduced the raw aliases in `/models`. Both the saved directive and a one-process `OPENCODE_CONFIG_CONTENT` override restored readable labels. The latter also worked with an empty cache. Paseo's rendered selector remains unverified.
 
-## Integrated beta checks · 2026-12-21
+### Integrated beta checks · 2026-12-21
 
 These checks used the first beta, which required adoption before sync. The current version includes supported deployments by default and offers optional alias review.
 
@@ -62,7 +72,7 @@ The console and CLI ran as self-contained executables. Synthetic data and throwa
 
 Real provider inference, billing, context enforcement, production permissions, native ARM64 hardware, Paseo, team routes and multi-replica consistency remain unverified. Discovery metadata can describe a model that the selected account cannot call. There was no public release or change to a production installation during these checks.
 
-## Endpoint pricing and clearing
+### Endpoint pricing and clearing
 
 In a disposable isolated LiteLLM 1.112.2 and PostgreSQL 16.11 lab, a temporary admin virtual key created two synthetic database deployments. PATCH of `litellm_params.input_cost_per_token` to null removed the explicit parameter. Targeted GET returned an effective input rate in `model_info` of 0.0000025 for `openai/gpt-4o` and zero for an unknown route. Explicit zero survived as zero on both. A second null restored each fallback. The other rate stayed intact. This tests discovery, not the amount billed on inference. No automatic clearing is performed.
 

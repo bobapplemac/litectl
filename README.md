@@ -11,15 +11,11 @@ curl -fsSL https://raw.githubusercontent.com/bobapplemac/litectl/main/install.sh
 litectl
 ```
 
-The account running Bash owns the private settings and data and runs any scheduled sync. On a root-only server, run the command directly as root. To install for another account from root, replace `| bash` with `| bash -s -- --user USER`. Use that account for the console and updates. Reinstalling preserves the original owner and refuses account changes.
+Choose **Connect to LiteLLM** or browse public catalogs without a key. Run `litectl update` to upgrade.
 
-Choose **Browse public catalogs** to explore without a key, or **Connect to LiteLLM** to configure your gateway. Opening the console never starts a sync.
+[Prerequisites and installation options](docs/DEVELOPMENT.md#bootstrap-after-publication) · [Release assets](https://github.com/bobapplemac/litectl/releases/latest) · [Back up or move a profile](docs/OPERATIONS.md#portable-json-backup)
 
-To install the latest stable release later, run `litectl update`. Use `litectl update --check` to check without installing.
-
-The installer verifies release checksums and installs under `/opt/litectl` with a link in `/usr/local/bin`. Piping to Bash trusts the current script on GitHub’s `main` branch. [Inspect the script first](docs/DEVELOPMENT.md#bootstrap-after-publication) or [review the release assets](https://github.com/bobapplemac/litectl/releases/latest).
-
-You’ll need Bash, curl, Python 3, coreutils, util-linux and [native runtime libraries](docs/DEVELOPMENT.md#standalone-development-builds). The .NET SDK is only needed to [build from source](docs/DEVELOPMENT.md).
+![litectl showing display names, model paths and an availability badge with sample data](docs/models.svg)
 
 ## What it manages
 
@@ -41,6 +37,7 @@ You’ll need Bash, curl, Python 3, coreutils, util-linux and [native runtime li
 | / | Search a menu. In a results list just type, including digits and spaces. |
 | F2 / F3 / F4 in Catalog | Sort, filter or refresh. Enter opens details or compares multiple offerings. |
 | F2 / F3 / F4 in View models | Sort, filter or select models for sync |
+| F5 in View models or model details | Send the model path to the terminal clipboard (requires OSC 52 support) |
 | Space / Ctrl+A / Enter in batch selection | Toggle one row, toggle all matches, review the selection |
 | PgUp / PgDn | Scroll details or page through results |
 | Left / Right, Home / End | Move within a field. Backspace and Delete edit at the cursor. |
@@ -53,7 +50,9 @@ Breadcrumbs below the tabs show your path, such as `Models > All models > Ergo 1
 
 With a gateway configured, litectl opens on **Models**. Press **1** to preview **Sync all models**. Review changes, select **Run sync** and press Enter. Opening the app never starts a sync.
 
-Press **2** for **View models**. Type to search, press **F3** to filter by provider or status, or **F4** to select models for sync. Press **Enter** to preview your selection. Use **Catalog** to discover and add new models.
+**Sync history** shows recent changes and failures. **Review issues** appears when something needs attention. Full syncs have their own status so checking one model does not reset the full-sync clock.
+
+Press **2** for **View models**. Type to search, press **F3** to filter by provider or status, or **F4** to select models for sync. Press **Enter** to preview your selection. Use **Catalog** to discover and add new models. Sort and filter preferences are saved per gateway on exit. Clear them with **F3** if expected results are missing.
 
 Use [**Settings → Naming**](docs/OPERATIONS.md#naming-preferences) to set a preferred lab across providers, edit a model or review uncertain names.
 
@@ -63,7 +62,7 @@ Choose **Settings → Synchronization → Automatic sync** for hourly, six-hour,
 
 ## Before managing an existing gateway
 
-Read the [migration and operations guide](docs/OPERATIONS.md). Stop the old reconciler and review **Models → View models** before the next scheduled sync. Select any models you want to exclude. Back up settings and `data/` together. Exclusions are local. A fresh profile includes all eligible models. Review prices and limits in the dry run.
+Read the [migration and operations guide](docs/OPERATIONS.md). Stop the old reconciler and review **Models → View models** before the next scheduled sync. Select any models you want to exclude. Run `litectl backup ~/litectl.json` to save a private profile. The file may include your management key. Exclusions are local. A fresh profile includes all eligible models. Review prices and limits in the dry run.
 
 Under **Settings → Naming → Include lab in model path**, choose `openrouter/amazon/ergo-1.0` (default) or `openrouter/ergo-1.0`. Changing the setting online previews existing paths. Apply alias-only changes to all eligible deployments or a selection, save the setting alone, or cancel. Sync preserves existing paths. [OpenCode supplies the instance prefix](docs/OPERATIONS.md#multiple-litellm-instances).
 
@@ -81,7 +80,7 @@ litectl sync
 litectl update --check
 ```
 
-Sync, status and doctor accept `--json`. A partial sync returns a nonzero exit status. New configurations disable a model after its first qualifying absence following confirmed exact presence. Existing confirmation counts are respected. A confirmed OpenUncensored outage, expired free route or retirement can disable a model on the next sync. Sync can restore verified disappearance blocks across all four providers and confirmed OpenUncensored outage blocks. Choose **Manage model → Keep disabled** to retain a block. **Permanent removal for explicit retirement is opt-in and off by default.** [Review the sync policy](docs/OPERATIONS.md#authoritative-sync) before enabling cron.
+Sync, status and doctor accept `--json`. A partial sync returns a nonzero exit status. New configurations disable a model after its first qualifying absence following confirmed exact presence. Existing confirmation counts are respected. A confirmed OpenUncensored outage, expired free route or retirement can disable a model on the next sync. Sync can restore verified disappearance blocks across all four providers and confirmed OpenUncensored outage blocks. Choose **Keep disabled** to retain a block. **Permanent removal for explicit retirement is opt-in and off by default.** [Review the sync policy](docs/OPERATIONS.md#authoritative-sync) before enabling cron.
 
 For AI/ML API, OpenRouter and OpenUncensored, sync uses the highest published rate in each supported token category. These estimates can overstate costs and affect LiteLLM budgets. Check **Review pricing** in the preview.
 

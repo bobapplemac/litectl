@@ -25,7 +25,7 @@ internal static partial class Frame
 
     private static string Crop(string text, int width) => AnsiText.Truncate(Plain(text), width, "...", false, 4);
 
-    public static string[] Render(Navigation nav, int columns, int rows, string color, string status = "")
+    public static string[] Render(Navigation nav, int columns, int rows, string color, string status = "", string? available = null)
     {
         columns = Math.Clamp(columns, 1, 400);
         rows = Math.Clamp(rows, 1, 200);
@@ -44,6 +44,8 @@ internal static partial class Frame
         string location = $"litectl {Program.Revision}";
         if (AnsiText.GetVisibleWidth(header, 4) + location.Length + 4 > columns)
             header = margin + Bold + accent + Tabs[nav.Tab] + Reset + "    [Tab/Shift+Tab]";
+        if (available != null && AnsiText.GetVisibleWidth(header, 4) + location.Length + available.Length + 8 <= columns)
+            location += " → " + available + " ↑";
         int gap = columns - 2 - AnsiText.GetVisibleWidth(header, 4) - location.Length;
         screen[0] = gap >= 1 ? header + new string(' ', gap) + Dim + Plain(location) + Reset : header;
 

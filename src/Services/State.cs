@@ -160,7 +160,7 @@ internal sealed class State
         && (row.MissingScope == null || row.OutageBlockedAt != null && row.MissingScope.Length == 64)
         && (row.Presence == null || row.Presence.Absences >= 0 && row.Presence.Scope.Length == 64);
 
-    private void Validate(Settings settings)
+    internal void Validate(Settings settings)
     {
         if (Version != 2 || Scope != settings.Scope || LabMappings == null || !ValidLabs(LabMappings) || Exclusions == null
             || Exclusions.Any(p => !Deployment.ValidIdentity(p.Key) || p.Value == null || p.Value.Fingerprint.Length != 64

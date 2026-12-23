@@ -63,7 +63,7 @@ internal static class Cron
 
     private static string Marker(Settings config, string binary) => " # litectl-" + Disk.Hash(binary + "\n" + config.FilePath);
     public static string Command(Settings config, string binary) =>
-        $"{config.Schedule} {Quote(binary)} sync --config {Quote(config.FilePath)}";
+        $"{config.Schedule} LITECTL_SCHEDULED=1 {Quote(binary)} sync --config {Quote(config.FilePath)}";
 
     public static string Edit(string previous, Settings config, string binary)
     {
@@ -79,7 +79,8 @@ internal static class Cron
     {
         var jobs = current.Split('\n').Where(line => line.EndsWith(Marker(config, binary), StringComparison.Ordinal)).ToArray();
         if (jobs.Length == 0) return config.Get<bool>("schedule.enabled") ? "Missing" : "Off";
-        return jobs.Length == 1 && config.Get<bool>("schedule.enabled") && jobs[0] == Command(config, binary) + Marker(config, binary)
+        return jobs.Length == 1 && config.Get<bool>("schedule.enabled") && (jobs[0] == Command(config, binary) + Marker(config, binary)
+            || jobs[0] == Command(config, binary).Replace(" LITECTL_SCHEDULED=1 ", " ") + Marker(config, binary))
             ? "Installed" : "Differs from settings";
     }
 

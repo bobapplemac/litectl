@@ -44,7 +44,7 @@ PY
 for arch in x64 arm64; do
     dir="$output/$arch"
     mkdir "$dir"
-    cp tests/terminal_smoke.py install.sh "$dir/"
+    cp tests/terminal_smoke.py tests/backup_smoke.py install.sh "$dir/"
     cp tests/installation-smoke.sh "$dir/scenario"
     for rev in r9 r10 r11 r12 bad; do
         mkdir "$dir/$rev"

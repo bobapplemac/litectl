@@ -51,7 +51,7 @@ internal sealed partial class Tui
         if (stateError != null) return stateError;
         if (gatewayError != null) return gatewayError;
         if (files.Errors.Count > 0) return files.Errors[0];
-        if (PendingCount > 0) return $"{PendingCount} pending · open Models to review";
+        if (PendingCount > 0) return $"{PendingCount} pending · open Models → Review issues";
         if (update?.Latest is { } latest && Releases.Number(latest) > Releases.Number(Program.Revision))
             return $"litectl {latest} available · open Settings to update";
         if (loading > 0) return $"Refreshing {loading} source{(loading == 1 ? "" : "s")} · browsing available data";
@@ -92,7 +92,7 @@ internal sealed partial class Tui
                 var size = Terminal.Size;
                 catalogWidth = size.Columns - 6;
                 // Timer ticks repaint only the indicator. Rebuild lists on input or data changes.
-                page ??= Frame.Render(nav, size.Columns, size.Rows, settings.Accent, Status());
+                page ??= Frame.Render(nav, size.Columns, size.Rows, settings.Accent, Status(), AvailableUpdate);
                 long now = Environment.TickCount64;
                 var frame = Frame.Activity(page, size.Columns, settings.Accent, now, busy, now - started,
                     progress, operation?.IsCancellationRequested == true, loading > 0);
@@ -137,6 +137,7 @@ internal sealed partial class Tui
                     nav.Message("Could not continue", Problems.Describe(e));
                 }
             }
+            await SaveViews();
             return 0;
         }
         finally
@@ -215,7 +216,12 @@ internal sealed partial class Tui
         background.Dispose();
         background = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
         loading = 0;
+        LoadViews();
         stateError = null;
+        history = SyncHistory.Read(settings);
+        window = null;
+        cronStatus = "Checking";
+        if (settings.Configured) Background(Cron.Read, ScheduleStatus, _ => cronStatus = "Unavailable");
         try { state = State.Load(settings); }
         catch (Exception e) when (e is ConfigurationError or IOException or UnauthorizedAccessException)
         {

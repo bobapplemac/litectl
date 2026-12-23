@@ -23,6 +23,7 @@ jobs:
       - run: make
       - run: dotnet test Litectl.slnx --no-restore
       - run: make docs-check
+      - run: python3 tools/check-links.py
       - run: python3 tests/terminal_smoke.py src/bin/Debug/net10.0/litectl
       - run: for file in install.sh tools/*.sh tests/*.sh; do bash -n "$file"; done
       - run: dotnet publish src/Litectl.csproj -r linux-${{ matrix.arch }} --self-contained true -c Release -o artifacts/native

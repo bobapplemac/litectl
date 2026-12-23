@@ -54,6 +54,16 @@ internal sealed class Releases(HttpClient http, string current)
         throw new ConfigurationError("GitHub pagination limit reached.");
     }
 
+    public async Task<string> Notes(string tag, CancellationToken token)
+    {
+        if (Number(tag) == 0) throw new ConfigurationError("Invalid revision.");
+        using var buffer = new MemoryStream();
+        await Download(new Uri($"{Api}/tags/{tag}"), buffer, 1024 * 1024, token);
+        using var doc = JsonDocument.Parse(buffer.ToArray());
+        if (Deployment.Text(doc.RootElement, "tag_name") != tag) throw new ConfigurationError("Unexpected release.");
+        return Deployment.Text(doc.RootElement, "body") ?? "No release notes provided.";
+    }
+
     public static string ArchitectureName() => RuntimeInformation.ProcessArchitecture switch
     {
         Architecture.X64 when OperatingSystem.IsLinux() => "litectl-linux-x64",

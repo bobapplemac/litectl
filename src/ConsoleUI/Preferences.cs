@@ -110,7 +110,7 @@ internal sealed partial class Tui
             new("identity", "Naming", Naming),
             new("color", "Appearance", Appearance),
             new("maintenance", "Maintenance", Maintenance),
-            new("updates", "About and updates", UpdateMenu)
+            new("updates", AvailableUpdate is { } tag ? $"About and updates   {tag} available" : "About and updates", UpdateMenu)
         ], [settings.Configured ? $"{settings.Gateway} · {GatewayStatus()}" : "No gateway configured"]);
 
     private void GatewayMenu() => nav.Push(() =>
@@ -152,7 +152,7 @@ internal sealed partial class Tui
 
     private void Policy() => nav.Push(() => new("Synchronization",
         [
-            new("schedule", $"Automatic sync           {(settings.Get<bool>("schedule.enabled") ? Cron.Describe(settings.Schedule) : "Off")}", Schedule),
+            new("schedule", $"Automatic sync           {(cronStatus == "Installed" ? Cron.Describe(settings.Schedule) : settings.Configured ? cronStatus : "Off")}", Schedule),
             new("enable", $"Auto-disable and recover models   {OnOff(settings.AutoDisable)}",
                 () => Change("sync.auto_disable_missing_models", !settings.AutoDisable)),
             new("threshold", $"Missing confirmations    {settings.Threshold}",
@@ -181,7 +181,7 @@ internal sealed partial class Tui
                           + (p.Diagnostics?.EndpointPricing == "openuncensored" ? " · backend checks" : "");
                     return $"{p.DisplayName}   {mode}";
                 })]))
-        ], ["Saved preferences · open Automatic sync to check the installed job."]));
+        ], ["Open Automatic sync to review timing and cron status."]));
 
     private void Number(string key, string label) => nav.Ask(label, settings.Get<int>(key).ToString(), input =>
     {
@@ -238,10 +238,13 @@ internal sealed partial class Tui
         if (Path.GetFileName(binary) == "dotnet") throw new ConfigurationError("Use the published executable to schedule sync.");
         Run("Reading this account's crontab", Cron.Read, current =>
         {
-            string status = Cron.Status(settings, binary, current);
+            ScheduleStatus(current);
+            string status = cronStatus;
             var owner = nav.Page;
             var original = settings;
             var choices = new List<Choice>();
+            if (legacyCron)
+                choices.Add(new("identify", "Identify future scheduled runs", () => PreviewCron(original.Schedule, true)));
             if (status != "Installed")
                 choices.Add(new("install", $"Enable {Cron.Describe(original.Schedule)}", () => PreviewCron(original.Schedule, true)));
             choices.Add(new("custom", "Change schedule", () => ScheduleChoices(original.Schedule, s => PreviewCron(s, true))));
@@ -250,7 +253,12 @@ internal sealed partial class Tui
             choices.Add(new("details", "Technical details", () => nav.Message("Technical details",
                 Cron.Command(original, binary), "Account   " + Environment.UserName + " · local time")));
             nav.Push(() => new("Automatic sync", choices,
-                [$"Cron job   {status}", "Saved schedule   " + Cron.Describe(original.Schedule) + " · local time"]));
+                [$"Cron job   {status}", $"Timezone   {TimeZoneInfo.Local.Id}",
+                 status == "Installed" ? "Next run   " + Window().NextLabel : "No verified next run",
+                 "Last successful full sync   " + Age(history.LastSuccess),
+                 .. Overdue ? new[] { "No successful sync recorded for the expected run." } : Array.Empty<string>(),
+                 .. legacyCron ? new[] { "Legacy cron job · resave the schedule to identify scheduled runs." } : Array.Empty<string>(),
+                 "Saved schedule   " + Cron.Describe(original.Schedule)]));
 
             void PreviewCron(string schedule, bool install)
             {
@@ -267,8 +275,9 @@ internal sealed partial class Tui
                         previous.CheckCurrent();
                         await Cron.Install(proposed, binary, current, token);
                         proposed.Save();
+                        (SyncHistory.Read(proposed) with { ScheduleSince = install ? DateTimeOffset.UtcNow : null }).Save(proposed);
                         return proposed;
-                    }, updated => { settings = updated; nav.PopTo(owner); nav.Notice = install ? "Schedule installed and verified" : "Automatic sync disabled"; }));
+                    }, updated => { settings = updated; Reload(); nav.PopTo(owner); nav.Notice = install ? "Schedule installed and verified" : "Automatic sync disabled"; }));
             }
         }, e =>
         {

@@ -97,11 +97,31 @@ Incomplete endpoint evidence leaves existing rates unchanged and flags unverifie
 
 **Manage model → Remove model** permanently deletes one database deployment. Open it from **Models → View models** and check the exact ID, alias, route, named credential and visible siblings before confirming. This also works for unsupported, excluded and paused providers. A team route or router may affect other clients or access rules. The gateway must grant deletion and subsequent read access. For configuration-only models edit LiteLLM's source configuration. Scheduled and manual sync can remove explicitly retired models only under the opt-in setting below.
 
-Only a committed sync advances an absence streak. New configurations default to one confirmed absence. Change **Settings → Synchronization → Missing confirmations** to require more. Existing counts are preserved. First establish exact eligible presence on a complete fresh listing. Subsequent absences require unique raw IDs, no pagination signals, no positive HTTP Age, and an acceptable change in catalog size. A drop larger than the greater of one or 10% of the previous accepted count is rejected. An observed ineligible row resets the streak. Inconclusive reads cannot advance it. OpenRouter also requires a matching total count and an explicit end marker. Openference, OpenUncensored and AI/ML API (chat scope) publish single-page lists without totals. Sync rejects unexpected response formats, but a small silent omission can look like a disappearance. Increase confirmations if you prefer to wait. A manually enabled row needs renewed exact presence. Sync restores only a model it verifiably disabled for disappearance when the same eligible route returns in a qualifying catalog. OpenUncensored must also confirm an online backend. Use **Manage model → Keep disabled** to opt out. Manual blocks, older blocks without recovery evidence and expiry blocks stay disabled.
+Only a committed sync advances an absence streak. New configurations default to one confirmed absence. Change **Settings → Synchronization → Missing confirmations** to require more. Existing counts are preserved. First establish exact eligible presence on a complete fresh listing. Subsequent absences require unique raw IDs, no pagination signals, no positive HTTP Age, and an acceptable change in catalog size. A drop larger than the greater of one or 10% of the previous accepted count is rejected. An observed ineligible row resets the streak. Inconclusive reads cannot advance it. OpenRouter also requires a matching total count and an explicit end marker. Openference, OpenUncensored and AI/ML API (chat scope) publish single-page lists without totals. Sync rejects unexpected response formats, but a small silent omission can look like a disappearance. Increase confirmations if you prefer to wait. A manually enabled row needs renewed exact presence. Sync restores only a model it verifiably disabled for disappearance when the same eligible route returns in a qualifying catalog. OpenUncensored must also confirm an online backend. Use **Keep disabled** to opt out. Manual blocks, older blocks without recovery evidence and expiry blocks stay disabled.
 
 For a fresh exact listing, a past retirement date, OpenRouter expiration or expired Openference free route triggers disabling on the next sync when enabled. Date-only deadlines include the full UTC day. A failed catalog read, temporary backend outage or a paid model losing a promotion cannot establish retirement.
 
 **Settings → Synchronization → Remove explicitly retired models** is off by default. Enabling it also enables permanent removal during cron runs. Only a past explicit retirement field (currently Openference `retires_on`, or a trusted definition’s `retirementPath`) qualifies. A missing entry, OpenRouter `expiration_date`, or `free_until` never qualifies. This preference is independent of automatic disabling. Preview with `litectl sync --dry-run` before enabling a schedule. Exclude any models you want to keep. Removed IDs cannot be restored by litectl.
+
+## Portable JSON backup
+
+Backup and restore are CLI-only. Use a new filename in a private directory.
+
+```sh
+litectl backup ~/litectl.json
+# On the destination, after transferring the file securely
+chmod 600 ~/litectl.json
+litectl restore ~/litectl.json --dry-run
+litectl restore ~/litectl.json
+litectl doctor
+litectl sync --dry-run
+```
+
+The single plaintext JSON file contains the active gateway’s settings, local state, recent runs, view preferences and custom JSON/JSONC provider definitions. A literal management key travels with it. Environment references remain references. Provision those variables on the new host. LiteLLM retains deployed models and provider credentials. The executable, caches, logs and host cron entries stay behind.
+
+Close other sessions and pause scheduled sync before moving hosts. Keep the same gateway URL. Restore into an unconfigured profile or the same gateway. Use only trusted backups. The preview shows the target, provider replacement and retirement policy. Type `restore` at the prompt to apply. A busy profile or a change since preview stops the operation. Restore saves a private previous-profile JSON under `data/backups/`. The replacement uses atomic writes per file. After an interruption, keep cron off and review the recovery file before proceeding. Keep or securely remove old backups according to your retention needs.
+
+Review the dry run before enabling automatic sync on exactly one host. If you are leaving the old installation in place, leave its job disabled.
 
 ## Storage, recovery and cron
 
@@ -117,7 +137,7 @@ A protected installation keeps `/opt/litectl/litectl` and the `/usr/local/bin/li
 
 Pause cron and close active sessions before taking a consistent backup. Preserve permissions and the settings symlink or copy its target securely. Restore the same gateway's settings and data together. A corrupt or incompatible file prevents writes. A missing file means a new configuration without exclusions. Keep scheduled jobs paused until you have restored the backup or recreated the exclusions and reviewed `sync --dry-run`. Never copy a state file between gateways.
 
-After a timeout or interruption check `litectl status` and **Models → Review pending actions**. Compare the concrete ID, alias, credential and route with LiteLLM. Verify the approved result before resuming. An uncertain removal or key rotation requires independent review. A lost acknowledgement is never grounds to repeat the write. Clearing an unresolved action locally never deletes a deployment. A visible survivor stays excluded until explicitly included. A disappeared or conflicting target with history remains suspended for review.
+After a timeout or interruption check `litectl status` and **Models → Review issues → Review pending actions**. Compare the concrete ID, alias, credential and route with LiteLLM. Verify the approved result before resuming. An uncertain removal or key rotation requires independent review. A lost acknowledgement is never grounds to repeat the write. Clearing an unresolved action locally never deletes a deployment. A visible survivor stays excluded until explicitly included. A disappeared or conflicting target with history remains suspended for review.
 
 A local lock prevents overlapping commits sharing a data directory. It cannot exclude changes from another machine or the LiteLLM GUI. LiteLLM's pinned API has no verified conditional PATCH. Avoid concurrent edits. Use one authoritative data directory per gateway. The installer coordinates binary replacement with local mutations. Restart an open console after an upgrade.
 
@@ -125,13 +145,23 @@ A local lock prevents overlapping commits sharing a data directory. It cannot ex
 
 **Settings → LiteLLM connection** lets you test access or rotate the management key without changing the gateway. **Maintenance** contains diagnostics, cache controls and resolved paths. In **Appearance**, use arrows to preview, Enter to save and Esc to cancel. **About and updates** shows version information and automatic check preferences.
 
+The landing screen shows the next expected run in the host timezone. The scheduler owns clock changes. A warning appears after a 15-minute grace period without a recorded successful scheduled run. New jobs use `LITECTL_SCHEDULED=1` to identify cron runs. Existing jobs remain valid and use full sync success as a fallback until you resave the schedule. Custom unmarked jobs cannot be identified automatically.
+
+**Models → Sync history** shows the last 30 committed attempts for this gateway, with details for up to 100 changes or failures per attempt. Previews do not create entries. Auto-disabled models show Outage, Missing or Expired. Use the model detail screen to preview availability or choose **Keep disabled** for an outage or missing model.
+
+Press **F5** on a model or offering to send the alias to a terminal that accepts OSC 52. Terminals may ignore clipboard requests. For a new offering this is the proposed alias. The application cannot confirm clipboard receipt. **Settings → About and updates** can fetch release notes before an explicit install.
+
 The default proposal is 03:00 daily in the host timezone. No job is installed until confirmed. Environment references for management and protected catalogs must be available in cron separately. Avoid secrets in the job. When crontab is unavailable, schedule the displayed command through your own scheduler.
 
 ```cron
-0 3 * * * '/opt/litectl/litectl' sync --config '/opt/litectl/settings.toml'
+0 3 * * * LITECTL_SCHEDULED=1 '/opt/litectl/litectl' sync --config '/opt/litectl/settings.toml'
 ```
 
 Only the marked job for this executable and config is managed. A hand-written job is separate. Back it up before moving an installation.
+
+## Removing an installation
+
+Disable automatic sync for the runtime user, close litectl and save the backup outside the install directory. Verify that `readlink /usr/local/bin/litectl` points to `/opt/litectl/litectl`. As root unlink only that link and move `/opt/litectl` to a protected location. Delete the saved installation only when its local data is no longer needed. LiteLLM models and credentials remain on the gateway.
 
 ## OpenCode discovery
 
@@ -141,7 +171,7 @@ Tool requests prefer capable hosts. litectl advertises tools and tool choice whe
 
 When automatic disabling is on, the next sync blocks a route if both fresh catalog and detail responses mark it unavailable and all configured hosts are offline. Degraded hosts, failed requests and partial outages do not qualify. A block is independent of metadata changes, which resume on the next sync. Outages never trigger removal. When both fresh responses report availability with a configured online host, sync re-enables only the unchanged deployment it blocked for that outage. The same automatic disabling switch controls recovery. Provider pauses and sync exclusions prevent recovery. Excluding the model drops local ownership. Legacy automatic blocks stay manual unless individually verified and migrated.
 
-To retain an outage or disappearance block use **Models → View models → Manage model → Keep disabled**. This clears local recovery ownership while keeping metadata sync active. Use **Enable** to restore service yourself. LiteLLM cannot distinguish a repeated disable of an already disabled deployment, or an intervening enable and disable between observations. Use **Keep disabled** in litectl for that case. Refresh client discovery after availability changes.
+To retain an outage or disappearance block use **Models → View models → select the model → Keep disabled**. This clears local recovery ownership while keeping metadata sync active. Use **Enable** to restore service yourself. LiteLLM cannot distinguish a repeated disable of an already disabled deployment, or an intervening enable and disable between observations. Use **Keep disabled** in litectl for that case. Refresh client discovery after availability changes.
 
 ### Request parameters
 

@@ -145,6 +145,11 @@ internal sealed partial class Tui
             else catalogSort = (catalogSort + 1) % 3;
         }
         var lines = new List<string>();
+        var used = catalogs.Where(c => (provider ?? providerFilter) == null || c.Key == (provider ?? providerFilter))
+            .Where(c => c.Value.Data != null).ToArray();
+        var stale = used.Where(c => c.Value.Stale(settings) || c.Value.Error != null).Select(c => c.Key).ToArray();
+        if (stale.Length > 0) lines.Add("Stale · " + string.Join(", ", stale) + " · [F4] Refresh");
+        else if (used.Any(c => !c.Value.Live)) lines.Add("Cached · oldest refresh " + Age(used.Min(c => c.Value.Fetched)));
         if (Filters() != "none") lines.Add("Filters   " + Filters());
         if (single) lines.Add("Listed USD per million tokens   ·   * Variable   ~ Estimate   — Unknown");
         const string controls = "[F2] Sort  [F3] Filter  [F4] Refresh  ";
@@ -241,14 +246,8 @@ internal sealed partial class Tui
         }, results: true);
     }
 
-    private static string Field(string field) => field == SupportedParameters.Field ? "OpenAI parameters" : field.Replace("supports_", "").Replace('_', ' ');
-    private static string Display(JsonElement value) => value.ValueKind switch
-    {
-        JsonValueKind.Null or JsonValueKind.Undefined => "unknown",
-        JsonValueKind.String => value.GetString()!,
-        JsonValueKind.Array when value.EnumerateArray().All(x => x.ValueKind == JsonValueKind.String) => string.Join(", ", Metadata.Strings(value)) is { Length: > 0 } list ? list : "none",
-        _ => JsonSerializer.Serialize(value)
-    };
+    private static string Field(string name) => ChangeText.Field(name);
+    private static string Display(JsonElement value) => ChangeText.Display(value);
 
     private IEnumerable<string> OfferLines(Offering o)
     {
@@ -307,6 +306,7 @@ internal sealed partial class Tui
              .. o.Model.Expired ? new[] { "Expired · unavailable for registration" } : [],
              .. ModelSummary(field => (o.Model.Expired || o.Model.ConditionalPricing) && Metadata.BasePricing.Contains(field) ? default : Fact(o, field)),
              .. o.ConfirmIdentity ? new[] { "Check name · " + o.Evidence } : []],
+            Hint: "[Enter] Open  [F5] Copy path  [Esc] Back", Copy: _ => CopyPath(existing.Length == 1 ? existing[0].Row.Alias : o.Alias),
             Crumb: o.Provider.DisplayName + (o.Variants.Length == 0 ? "" : " · " + o.Label));
     });
 }

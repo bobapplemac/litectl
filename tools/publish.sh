@@ -12,6 +12,9 @@ case "${1:-}" in
     "") ;;
     *) echo 'Usage: tools/publish.sh [--prerelease]' >&2; exit 2 ;;
 esac
+if [[ -n ${LITECTL_RELEASE_NOTES:-} ]]; then
+    [[ -s $LITECTL_RELEASE_NOTES && -r $LITECTL_RELEASE_NOTES ]] || { echo "Missing release notes" >&2; exit 1; }
+fi
 dotnet test Litectl.slnx -c Release
 make docs-check
 
@@ -42,7 +45,9 @@ done
     sha256sum litectl-linux-x64 litectl-linux-arm64 >> SHA256SUMS
     sha256sum -c SHA256SUMS
 )
-gh release create "$rev" --repo "$repo" --verify-tag --draft --title "litectl $rev" --generate-notes \
+notes=(--generate-notes)
+if [[ -n ${LITECTL_RELEASE_NOTES:-} ]]; then notes=(--notes-file "$LITECTL_RELEASE_NOTES"); fi
+gh release create "$rev" --repo "$repo" --verify-tag --draft --title "litectl $rev" "${notes[@]}" \
     "${args[@]}" "$tmp/assets/"*
 gh release download "$rev" --repo "$repo" -D "$tmp/verify"
 for file in "$tmp/assets/"*; do cmp "$file" "$tmp/verify/${file##*/}"; done

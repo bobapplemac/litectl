@@ -1,17 +1,17 @@
 # Working on litectl
 
-Read [SPEC.md](docs/SPEC.md) in full before making changes. It defines the first release, implementation order and acceptance criteria. It takes precedence over behavior in the predecessor. Keep design tasks documentation-only. Do not publish a release, edit cron, change an installation or touch the predecessor as a side effect of development.
+Read [SPEC.md](docs/SPEC.md) in full before making changes. It defines current behavior and acceptance criteria. It takes precedence over behavior in the predecessor. Keep design tasks documentation-only. Do not publish a release, edit cron, change an installation or touch the predecessor as a side effect of development.
 
 ## Start with evidence
 
-1. For implementation, begin with Phase 0 in section 10. Use the linked predecessor evidence, pinned LiteLLM source, sanitized fixtures and fake HTTP. Create `docs/COMPATIBILITY.md` in that phase. Track evidence, permissions and remaining gaps by operation. Do not infer write grants from reads or broad visibility from a filtered inventory.
+1. For gateway changes, review the contracts in section 10. Use the linked predecessor evidence, pinned LiteLLM source, sanitized fixtures and fake HTTP. Keep `docs/COMPATIBILITY.md` current. Track evidence, permissions and remaining gaps by operation. Do not infer write grants from reads or broad visibility from a filtered inventory.
 2. Access to a live gateway, including inference and test mutations, requires explicit authorization. Prefer an isolated target. Follow the backup and cleanup requirements in section 10. When a contract cannot be verified, gate that operation and continue independent offline work. Never require live credentials for normal tests, builds or documentation.
-3. Follow the incremental milestones in section 10. Reuse predecessor code and fixtures selectively with attribution. Do not import its worker, Docker release workflow, per-field ownership, CLI or naming policy. Update the design-only status when implementation actually changes it.
+3. Preserve the portable install and CLI-only private backups. Keep literal management keys out of logs, examples and test output. Use temporary profiles for backup tests. Never install a cron job during import.
 
 ## Keep it small
 
 - One .NET 10 executable project and one xUnit project. Prefer readable ordinary C#. Use System.CommandLine, System.Text.Json, Tomlyn and NLog. Pin compatible versions. Avoid new dependencies and abstractions without a concrete need.
-- The implementing agent selects the TUI library. Check maintenance, .NET 10 support and MIT-compatible distribution, including transitive dependencies. Retain required notices. Verify keyboard navigation, masked input, resizing and self-contained Linux x64 and ARM64 publishing. Document the choice. The workflow in section 2 takes priority over framework defaults.
+- Keep the existing terminal library unless a concrete requirement warrants a change. Check maintenance, .NET 10 support and MIT-compatible distribution, including transitive dependencies. Retain required notices. Verify keyboard navigation, masked input, resizing and self-contained Linux x64 and ARM64 publishing. Document the choice. The workflow in section 2 takes priority over framework defaults.
 - Use one focused screen per view. Tab and Shift+Tab switch top-level sections. Support incremental search and numbered choices without intercepting typed digits. No split panes or special fonts. Show a single breadcrumb line for the active tab’s navigation path. Confirm Esc at a tab root, use the same confirmation for Ctrl+C outside active operations and support in-place cursor editing. Restore terminal state on cancellation and errors.
 - Share application operations across the TUI and the minimal CLI in section 8. Cron invokes the same executable. Use TOML settings, declarative JSON/JSONC providers and separate durable and disposable JSON. No database, resident worker, HTTP service, Docker requirement, scripting engine or plugin framework.
 

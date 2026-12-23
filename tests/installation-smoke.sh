@@ -41,6 +41,7 @@ as_user test -w "$root/data"
 as_user /usr/local/bin/litectl status
 as_user sh -ec 'echo preserve > /opt/litectl/data/fixture; printf "%s\n" "[litellm]" "base_url = \"http://127.0.0.1:1\"" "management_key = \"synthetic-local\"" > /opt/litectl/settings.toml'
 as_user /usr/local/bin/litectl status --json
+as_user python3 /bundle/backup_smoke.py
 # Even with no history a sync checks inventory. An offline gateway must never report success.
 expect_failure as_user /usr/local/bin/litectl sync --json
 before=$(sha256sum "$root/settings.toml" "$root/data/fixture")

@@ -62,6 +62,27 @@ internal sealed class Settings
         Validate();
     }
 
+    internal Dictionary<string, JsonElement> Export() =>
+        values.ToDictionary(p => p.Key, p => JsonSerializer.SerializeToElement(p.Value));
+
+    internal static Settings Import(string path, Dictionary<string, JsonElement> saved)
+    {
+        if (saved.Count != Definitions.Length) throw new ConfigurationError("Incomplete backup settings.");
+        var values = new Dictionary<string, object>();
+        foreach (var item in Definitions)
+        {
+            if (!saved.TryGetValue(item.Key, out var value)) throw new ConfigurationError("Missing backup setting.");
+            values[item.Key] = value.ValueKind switch
+            {
+                JsonValueKind.Number => value.GetInt32(),
+                JsonValueKind.True or JsonValueKind.False => value.GetBoolean(),
+                JsonValueKind.String => value.GetString()!,
+                _ => throw new ConfigurationError("Invalid backup setting.")
+            };
+        }
+        return new(path, values);
+    }
+
     private void Validate()
     {
         foreach (var setting in Definitions)

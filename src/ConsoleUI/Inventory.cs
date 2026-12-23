@@ -104,19 +104,15 @@ internal sealed partial class Tui
              "Connected means LiteLLM can see the credential. Inference has not been tested."]);
     });
 
-    private View Models() => new("Models",
-        [
-            .. settings.Configured && !offline ? new[] { new Choice("sync", "Sync all models", () => PreviewSync(null)) } : [],
-            new("all", "View models", () => ListDeployments("All models", _ => true)),
-            new("refresh", "Refresh", () => Reload(start: true)),
-            .. PendingCount > 0 ? new[] { new Choice("pending", $"Review pending actions   {PendingCount}", PendingActions) } : [],
-        ], [online ? $"{deployments.Length} models · {deployments.Count(b => b.Included)} included in sync"
-            : gatewayError ?? (offline ? "Offline" : "Connecting to LiteLLM"),
-            $"Last sync   {Age(state.LastSync)}"]);
-
     private void ListDeployments(string label, Func<Binding, bool> filter)
     {
-        var list = new DeploymentList(nav, label, () => deployments.Where(filter), Inspect, ids => PreviewSync(ids));
+        bool global = label == "All models";
+        var list = new DeploymentList(nav, label, () => deployments.Where(filter), Inspect, ids => PreviewSync(ids),
+            modelOrder, global ? modelFilter : "all", (order, selected) =>
+            {
+                modelOrder = order;
+                if (global) modelFilter = selected;
+            }, CopyPath);
         nav.Push(list.Content, results: true);
     }
 
@@ -157,18 +153,25 @@ internal sealed partial class Tui
         {
             var current = deployments.SingleOrDefault(b => b.Row.Id == id);
             return current == null ? new("Model unavailable", [])
-                : new("Manage model", ManagementChoices(current), [current.Row.Alias]);
+                : new("Manage model", ManagementChoices(current).Where(c => c.Id != "keep"), [current.Row.Alias]);
         })));
-        string status = row.Blocked switch { true => "Disabled", false => "Enabled", _ => "Availability unknown" };
+        string status = row.Blocked switch { true => DeploymentItem.BlockReason(binding), false => "Enabled", _ => "Availability unknown" };
         var info = new List<string> { $"{status} · {(binding.Included ? "Included in sync" : binding.Status)}" };
         if (!binding.Included) info.Add(binding.Reason);
         else if (row.Blocked == true && binding.History?.OutageBlockedAt != null)
         {
-            var reason = binding.History.MissingScope == null ? "Backend outage" : "Missing from catalog";
+            var reason = $"Blocked {Age(binding.History.OutageBlockedAt)}";
             info.Add(reason + ((binding.Provider!.Sync.AutoDisableMissingModels ?? settings.AutoDisable)
                 ? " · sync will enable on recovery. Choose Manage model → Keep disabled to opt out."
                 : " · automatic recovery is off."));
         }
+        if (binding.Included && row.Blocked == true && binding.History?.OutageBlockedAt != null)
+        {
+            choices[0] = new("sync", "Check availability and preview sync", () => PreviewSync(new HashSet<string> { id }));
+            choices.Insert(1, ManagementChoices(binding).Single(c => c.Id == "keep"));
+        }
+        else if (binding.Included && row.Blocked == true && binding.History?.AutoBlocked == true)
+            info.Add("Expired or retired · no automatic recovery.");
         if (binding.History?.Presence?.Absences > 0) info.Add($"Missing confirmations   {binding.History.Presence.Absences}");
         if (!row.CanRemove) info.Add("Read-only · remove at the configuration source.");
         info.Add("Upstream    " + row.Model);
@@ -176,7 +179,7 @@ internal sealed partial class Tui
         if (binding.Provider?.Diagnostics is { EndpointPricing: not null } or { TokenUnitsPath: not null })
             info.Add("Sync uses estimated token prices. Check the provider for actual charges.");
         if (binding.History?.LastVerified is { } verified) info.Add("Verified    " + Age(verified));
-        return new(row.Alias, choices, info, Crumb: Deployment.Text(row.Info, Metadata.DisplayNameField) ?? row.Alias);
+        return new(row.Alias, choices, info, Hint: "[Enter] Open  [F5] Copy path  [Esc] Back", Copy: _ => CopyPath(row.Alias), Crumb: Deployment.Text(row.Info, Metadata.DisplayNameField) ?? row.Alias);
     });
 
     private IEnumerable<Choice> ManagementChoices(Binding b)

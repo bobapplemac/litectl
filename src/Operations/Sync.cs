@@ -8,15 +8,38 @@ internal sealed partial class Manager
         ModelName? Name, bool Review);
 
     public async Task<Outcome[]> Sync(bool dryRun, IReadOnlySet<string>? selection, CancellationToken token,
-        Outcome[]? approved = null, string? providerId = null)
+        Outcome[]? approved = null, string? providerId = null, bool full = false, bool scheduled = false)
     {
         if (!settings.Configured) throw new ConfigurationError("Open litectl interactively to set up a gateway first.");
         using var file = dryRun ? null : await Disk.Acquire(settings.Data, token);
         settings.CheckCurrent();
         var state = State.Load(settings);
+        List<Outcome> results = [];
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        bool finished = false;
+        try
+        {
+            var output = await ExecuteSync(state, dryRun, selection, token, approved, providerId, results);
+            finished = true;
+            return output;
+        }
+        finally
+        {
+            if (!dryRun)
+            {
+                full |= selection == null && providerId == null;
+                var scope = full ? "All models" : providerId ?? $"{selection!.Count} selected";
+                if (approved != null) results.AddRange(approved.Where(r => !r.Success));
+                SyncHistory.Record(settings, scope, full, scheduled, watch.Elapsed, results, finished);
+            }
+        }
+    }
+
+    private async Task<Outcome[]> ExecuteSync(State state, bool dryRun, IReadOnlySet<string>? selection,
+        CancellationToken token, Outcome[]? approved, string? providerId, List<Outcome> results)
+    {
         var files = Definitions(settings);
         var routes = new Routes(files, state);
-        List<Outcome> results = [];
 
         // Live inventory determines eligibility. History is evidence about a route, never an allowlist.
         progress?.Invoke(new("Reading LiteLLM inventory"));
@@ -142,7 +165,7 @@ internal sealed partial class Manager
 
         void Failure(string id, string providerId, string message, bool suspend = false)
         {
-            results.Add(new(id, providerId, false, message));
+            results.Add(new(id, providerId, false, message, Alias: visible.GetValueOrDefault(id)?.Row.Alias));
             if (!state.Pending.ContainsKey(id) && state.Deployments.TryGetValue(id, out var history))
                 state.Deployments[id] = suspend ? history with { Status = message, Review = message, Presence = null }
                     : history with { Status = message };
@@ -183,12 +206,14 @@ internal sealed partial class Manager
                     : "No confirmed title. Existing name and alias preserved."] };
 
             bool patch = changes.Delta.Length > 0;
-            string action = availability.ShouldRemove ? "remove permanently" : availability.ShouldBlock ? "disable"
-                : availability.ChangesBlock ? "enable" : patch ? "update" : "unchanged";
+            var kind = availability.ShouldRemove ? SyncAction.Remove : availability.ShouldBlock ? SyncAction.Disable
+                : availability.ChangesBlock ? SyncAction.Enable : patch ? SyncAction.Update : SyncAction.Unchanged;
+            string action = kind == SyncAction.Remove ? "remove permanently" : kind.ToString().ToLowerInvariant();
             string status = action + " · " + availability.Message;
             var projection = new Outcome(row.Id, original.Provider, true, status, changes.Delta, changes.Notes,
                 availability.History.Presence?.Absences ?? 0, row.Alias)
             {
+                Action = kind,
                 ModelTitle = display ?? Deployment.Text(row.Info, Metadata.DisplayNameField),
                 RateSummary = model is { Expired: false } && changes.Notes.Contains(EndpointPrices.Estimate)
                     ? EndpointPrices.Summary(model.Pricing) : null,

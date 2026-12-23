@@ -49,7 +49,7 @@ internal static class Program
                 {
                     "status" => manager.Status(),
                     "doctor" => await manager.Doctor(token),
-                    _ => Report.Reconcile(await manager.Sync(preview, null, token), preview)
+                    _ => Report.Reconcile(await manager.Sync(preview, null, token, scheduled: Environment.GetEnvironmentVariable("LITECTL_SCHEDULED") == "1"), preview)
                 };
                 if (name == "sync")
                 {
@@ -65,6 +65,37 @@ internal static class Program
         Command("sync", "Refresh supported deployments except those excluded from sync.");
         Command("status", "Read local state and cache freshness without contacting the gateway.");
         Command("doctor", "Run read-only configuration, installation and LiteLLM checks.");
+
+        var backup = new Command("backup", "Export a private JSON profile including any literal management key.");
+        var destination = new Argument<string>("file") { Description = "New .json file in a secure location." };
+        backup.Arguments.Add(destination);
+        backup.SetAction(async (parse, token) =>
+        {
+            var path = Path.GetFullPath(parse.GetValue(destination)!);
+            await ProfileBackup.Export(Settings.Load(parse.GetValue(config)), path, token);
+            output.WriteLine($"Saved private plaintext backup (0600) · {Frame.Plain(path)}");
+        });
+        root.Subcommands.Add(backup);
+
+        var restore = new Command("restore", "Preview and confirm replacing the local profile from a trusted JSON backup.");
+        var source = new Argument<string>("file") { Description = "Private backup file (0600)." };
+        var previewOnly = new Option<bool>("--dry-run") { Description = "Validate and preview without restoring." };
+        restore.Arguments.Add(source);
+        restore.Options.Add(previewOnly);
+        restore.SetAction(async (parse, token) =>
+        {
+            var settings = Settings.Load(parse.GetValue(config));
+            static Task<string> Jobs(CancellationToken ct) => File.Exists("/usr/bin/crontab") ? Cron.Read(ct) : Task.FromResult("");
+            var review = await ProfileBackup.Preview(settings, parse.GetValue(source)!, token, Jobs);
+            foreach (var line in review.Lines) output.WriteLine(Frame.Plain(line));
+            if (parse.GetValue(previewOnly)) return;
+            if (Console.IsInputRedirected || Console.IsOutputRedirected) throw new ConfigurationError("Restore requires an interactive terminal.");
+            output.Write("Type restore to replace this profile: ");
+            if (Console.ReadLine() != "restore") throw new ConfigurationError("Restore cancelled.");
+            var recovery = await ProfileBackup.Restore(settings, review, token, Jobs);
+            output.WriteLine("Restored. Previous profile saved in " + Frame.Plain(recovery));
+        });
+        root.Subcommands.Add(restore);
 
         var update = new Command("update", "Install a GitHub release for this architecture.");
         var check = new Option<bool>("--check") { Description = "Report the highest stable revision without installing." };

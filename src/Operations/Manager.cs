@@ -3,6 +3,10 @@ namespace Litectl;
 internal sealed record Outcome(string Target, string Provider, bool Success, string Result,
     FieldChange[]? Changes = null, string[]? Notes = null, int? Absences = null, string? Alias = null)
 {
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public SyncAction? Action { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool Changed => Success && Action is not (null or SyncAction.Unchanged);
     // Bind a TUI preview to the exact live route and provider scope, even on its first sync.
     [System.Text.Json.Serialization.JsonIgnore]
     public string? PreviewKey { get; init; }

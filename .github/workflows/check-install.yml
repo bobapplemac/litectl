@@ -35,3 +35,21 @@ jobs:
           litectl status
           litectl update --check | grep -F "Current $revision · no update required."
           CHECK
+      - name: Upgrade from the previous public release in a separate guest
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm -i --user "${{ matrix.mode }}" -v "$PWD/install.sh:/bootstrap:ro" litectl-guest bash -s <<'CHECK'
+          set -euo pipefail
+          mapfile -t tags < <(curl -fsSL 'https://api.github.com/repos/bobapplemac/litectl/releases?per_page=100' |
+            python3 -c 'import json, re, sys; print(*sorted([r["tag_name"] for r in json.load(sys.stdin) if not r["draft"] and not r["prerelease"] and re.fullmatch(r"r[1-9][0-9]*",r["tag_name"])], key=lambda tag: int(tag[1:]), reverse=True)[:2], sep="\n")')
+          bash /bootstrap --revision "${tags[1]}"
+          test "$(litectl --version)" = "${tags[1]}"
+          echo '# preserve' > /opt/litectl/settings.toml
+          echo 'keep' > /opt/litectl/data/fixture
+          litectl update
+          test "$(litectl --version)" = "${tags[0]}"
+          test "$(/opt/litectl/litectl.previous --version)" = "${tags[1]}"
+          grep -Fx '# preserve' /opt/litectl/settings.toml
+          grep -Fx 'keep' /opt/litectl/data/fixture
+          CHECK

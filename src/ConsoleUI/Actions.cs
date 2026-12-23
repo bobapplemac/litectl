@@ -12,41 +12,7 @@ internal sealed partial class Tui
         return new(settings, api, ReportProgress);
     }
 
-    internal static IEnumerable<string> Differences(IEnumerable<FieldChange> fields)
-    {
-        foreach (var field in fields)
-        {
-            if (field.Field == SupportedParameters.Field)
-            {
-                string[] old = field.Before as string[] ?? [];
-                var current = Metadata.Strings(field.After);
-                var added = current.Except(old).ToArray();
-                var removed = old.Except(current).ToArray();
-                if (old.Length == 0 && current.Length == 0) yield return "OpenAI parameters  Set explicit empty list";
-                if (added.Length > 0) yield return "Add parameters     " + string.Join(", ", added);
-                if (removed.Length > 0) yield return "Remove parameters  " + string.Join(", ", removed);
-                continue;
-            }
-            string Format(JsonElement value)
-            {
-                if (value.ValueKind == JsonValueKind.Number && value.TryGetDecimal(out var n))
-                {
-                    if (Metadata.BasePricing.Contains(field.Field) && n >= 0 && n <= decimal.MaxValue / 1_000_000)
-                        return n == 0 ? "Free" : "$" + (n * 1_000_000).ToString("0.######################", System.Globalization.CultureInfo.InvariantCulture) + "/M";
-                    if (field.Field.StartsWith("max_")) return n.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
-                }
-                return Display(value);
-            }
-            string before = field.Before == null ? "unset" : Format(JsonSerializer.SerializeToElement(field.Before));
-            string label = field.Field switch
-            {
-                "input_cost_per_token" => "Input price", "output_cost_per_token" => "Output price",
-                "cache_read_input_token_cost" => "Cache read", "cache_creation_input_token_cost" => "Cache write",
-                "max_input_tokens" => "Context", "max_output_tokens" => "Max output", _ => Field(field.Field)
-            };
-            yield return $"{label,-18} {before} → {Format(field.After)}";
-        }
-    }
+    internal static IEnumerable<string> Differences(IEnumerable<FieldChange> fields) => ChangeText.Differences(fields);
 
     private static IEnumerable<string> PlanLines(Plan plan)
     {
@@ -95,10 +61,9 @@ internal sealed partial class Tui
         : note == EndpointPrices.Estimate || note.StartsWith("Pricing ") || note.StartsWith("Preserved existing schedule")
             || note.StartsWith("No exact published") ? "pricing" : "notices";
 
-    private static bool Removal(Outcome row) => row.Success && row.Result.StartsWith("remove permanently");
+    private static bool Removal(Outcome row) => row.Success && row.Action == SyncAction.Remove;
 
-    private static bool Changed(Outcome row) => row.Changes?.Length > 0 || row.Result.StartsWith("disable")
-        || row.Result.StartsWith("enable") || Removal(row);
+    private static bool Changed(Outcome row) => row.Changed;
 
     internal static string[] SyncLines(Outcome[] rows, bool preview = false)
     {
@@ -168,7 +133,7 @@ internal sealed partial class Tui
     private void FailedWrite(Exception error)
     {
         Reload();
-        nav.Message("Action incomplete", Problems.Describe(error), "Review pending actions in Models before retrying.");
+        nav.Message("Action incomplete", Problems.Describe(error), "Open Models → Review issues before retrying.");
     }
 
     private void Preview(Intent intent)
@@ -315,7 +280,7 @@ internal sealed partial class Tui
             if (preview.All(p => !p.Success)) { nav.Message("Sync unavailable", lines); return; }
             string scope = provider == null ? "" : " on " + files.Providers[provider].Definition.DisplayName;
             nav.Confirm($"Sync {scopeIds.Count} {(scopeIds.Count == 1 ? "model" : "models")}{scope}?", lines, preview.Any(Removal) ? $"Run sync and permanently remove {preview.Count(Removal)}" : "Run sync",
-                () => Run("Syncing models", ct => manager.Sync(false, scopeIds, ct, preview, provider), results =>
+                () => Run("Syncing models", ct => manager.Sync(false, scopeIds, ct, preview, provider, full: selection == null && provider == null), results =>
                 {
                     Reload();
                     var all = results.Concat(preview.Where(p => !p.Success)).ToArray();

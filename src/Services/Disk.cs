@@ -36,7 +36,7 @@ internal static class Disk
         return new FileStream(path, options);
     }
 
-    public static void Write(string path, string content)
+    public static void Write(string path, string content, bool overwrite = true)
     {
         string directory = Path.GetDirectoryName(path)!;
         MakeDirectory(directory);
@@ -48,7 +48,7 @@ internal static class Disk
                 stream.Write(Encoding.UTF8.GetBytes(content));
                 stream.Flush(flushToDisk: true);
             }
-            File.Move(temp, path, overwrite: true);
+            File.Move(temp, path, overwrite);
         }
         finally { File.Delete(temp); }
     }

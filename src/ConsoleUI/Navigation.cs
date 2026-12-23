@@ -8,7 +8,7 @@ internal sealed record Choice(string Id, string Label, Action Open, string? Keyw
 
 internal sealed record View(string Title, IEnumerable<Choice> Choices, IEnumerable<string>? Lines = null,
     string? Hint = null, Action? Apply = null, string? Crumb = null, DeploymentList? List = null,
-    HashSet<string>? Selected = null, Action? FilterMenu = null, Action? Refresh = null, string? Header = null);
+    HashSet<string>? Selected = null, Action? FilterMenu = null, Action? Refresh = null, string? Header = null, Action<Choice?>? Copy = null);
 
 internal sealed class Page(Func<View> content, bool results = false, bool confirm = false)
 {
@@ -236,6 +236,12 @@ internal sealed class Navigation(params Page[] roots)
 
         var page = Page;
         var view = page.Content();
+        if (key.Code == TerminalKey.F5 && view.Copy != null)
+        {
+            var matches = page.Filter(view);
+            view.Copy(matches.ElementAtOrDefault(page.Index));
+            return;
+        }
         if (key.Code == TerminalKey.F3 && view.FilterMenu != null) { view.FilterMenu(); return; }
         if (key.Code == TerminalKey.F4 && view.Refresh != null) { view.Refresh(); return; }
         if (view.List is { } list)

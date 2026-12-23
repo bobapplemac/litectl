@@ -15,6 +15,8 @@ The single executable project lives under `src/`. `tests/` contains xUnit, a fak
 python3 tests/terminal_smoke.py src/bin/Debug/net10.0/litectl
 ```
 
+Run `make check` for the offline suite after restore, generated references, internal links, shell syntax and a keyboard smoke test. The link check also runs directly with `python3 tools/check-links.py`. The terminal test expects an unconfigured build.
+
 ## Generated references
 
 Generate with `make docs` or run the native command below.
@@ -51,7 +53,12 @@ The [GitHub releases API](https://docs.github.com/en/rest/releases/releases#list
 
 Release assets are `litectl-linux-x64`, `litectl-linux-arm64` and `SHA256SUMS`. The installer and updater verify the manifest revision and asset list and the exact architecture's SHA-256 digest before using the binary. They also check the staged executable's reported revision before activation. The checksum manifest is hosted beside the binaries and detects corrupted or swapped assets; it does not establish who published them.
 
+For release notes set `LITECTL_RELEASE_NOTES` to the reviewed Markdown file for that release before running the publish target. The default remains GitHub-generated notes. Keep drafts separate from public release metadata.
+
 ## Bootstrap after publication
+
+Run Bash as the intended runtime user. Root can select a regular account with `bash install.sh --user USER`. Regular users need sudo for protected placement. The installer checks SHA-256 digests and creates a protected executable in `/opt/litectl` with a link in `/usr/local/bin`. Reinstalling checks the recorded owner. Use the same account for settings, updates and scheduled sync.
+
 
 Debian 13 users can install the prerequisites with `sudo apt install bash curl ca-certificates python3 coreutils util-linux sudo libssl3t64 libstdc++6 zlib1g`.
 
@@ -73,4 +80,4 @@ Run `tests/prepare-installation.sh /path/to/new-directory` from a committed chec
 
 Use **only a disposable Linux guest** with a fresh filesystem, a non-root `review` account and the installation prerequisites. Mount or copy the output subdirectory for the guest architecture (`x64` or `arm64`) to `/bundle`. Run `bash /bundle/scenario review` as root with passwordless sudo available to the test account. Run `bash /bundle/scenario root` in a separate fresh guest. This runs [the installation smoke test](../tests/installation-smoke.sh) against the guest's actual `/opt` and `/usr/local/bin`. It checks invalid checksums and manifests, failed first installs and retries, permission boundaries, an upgrade, reinstall, downgrade refusal, post-activation rollback and preserved data. Discard the guest and bundles after testing. See [the compatibility report](COMPATIBILITY.md) for the environments tested.
 
-After publishing a stable release, run the **Check public installer** workflow on main. It downloads the public script and compares it with the checked-out installer before running it in fresh Debian containers on native GitHub-hosted x64 and ARM64 runners. It checks the runtime account, installed revision and updater. This manual workflow never publishes a release.
+After publishing a stable release, run the **Check public installer** workflow on main. It downloads the public script and compares it with the checked-out installer before running it in fresh Debian containers on native GitHub-hosted x64 and ARM64 runners. It checks the runtime account, installed revision and updater. A second fresh container upgrades from the preceding stable release and verifies the previous executable, settings and data. This manual workflow never publishes a release.

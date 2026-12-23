@@ -1,6 +1,6 @@
 # litectl — product and engineering specification
 
-**Product specification.** This document defines the first stable release. See [the compatibility report](COMPATIBILITY.md) for verified behavior and limitations.
+**Product specification.** This document describes the current behavior of the source tree. See [the compatibility report](COMPATIBILITY.md) for verified behavior and limitations.
 
 ## 1. Purpose and scope
 
@@ -8,7 +8,7 @@
 
 One .NET 10 executable serves the interactive console and unattended cron jobs. Use a portable installation, TOML settings, JSON/JSONC provider definitions and local JSON state and caches. No daemon, Docker requirement, internal scheduler, database, web UI, client-specific model files or executable plugins. Provider-independent smart routing and failover are future work. A shared model identity does not authorize routing between offerings.
 
-This is a new MIT-licensed successor to the archived `litellm-model-sync` project. Reuse verified contracts, fixtures and useful code selectively. The old worker, per-field ownership, container delivery and CLI surface are out of scope. This specification governs where behavior differs. The implementing agent chooses a maintained MIT-compatible TUI library. The interaction contract below is independent of that choice.
+This is the MIT-licensed successor to the archived `litellm-model-sync` project. Reuse verified contracts, fixtures and useful code selectively. The old worker, per-field ownership, container delivery and CLI surface are out of scope. This specification governs where behavior differs. The console uses XenoAtom.Terminal. The interaction contract below is independent of that choice.
 
 ## 2. First run and everyday navigation
 
@@ -34,6 +34,8 @@ Running `litectl` opens the console. With no configured connection, guide the op
 | Settings | LiteLLM connection, Synchronization, Naming, Appearance, Maintenance, About and updates. Use current values, preview colors before saving and show technical paths under Maintenance. Provider suffix belongs under Naming. |
 
 With a configured gateway open Models with **Sync all models**, **View models** and **Refresh** in that order. Focus sync. It previews current inventory with the same eligibility rules as CLI sync. Require confirmation before writing. Summarize unchanged models and group duplicate notices. Keep filters together and show pending actions only when relevant. In deployment lists show the live LiteLLM display name and public alias in aligned columns, stacking them on narrow screens. Label only exceptional statuses per row. F2 cycles display name, model path and exceptions-first status order while retaining the selection and query. F3 filters the same list by provider or status. F4 enters selection mode. Space and Ctrl+A select only sync-eligible rows. Enter previews all selected IDs including hidden ones. Esc exits selection mode while preserving the list. Enclose footer shortcuts in square brackets. On a deployment show the alias, availability, sync status, upstream route, token limits, reasoning, vision and tool support, known base rates, verification age and actionable warnings. Put complete metadata and identifiers in Technical details and less frequent actions in Manage model.
+
+Use typed sync actions for counts and permanent-removal warnings. Preserve 30 recent committed summaries, separately tracking the most recent successful full and scheduled runs. Show scoped history, conditional issue review, automatic block reasons, expected host-local cron times and overdue warnings after a 15-minute grace period. Persist Models and Catalog preferences per gateway on exit. F5 explicitly requests OSC 52 clipboard transfer of the selected model path. Offer release notes for available updates.
 
 Open Catalog directly into incremental search. Show aligned model, lab and distinct provider counts. Mark a catalog row with ✓ when at least one visible offering matches an existing deployment by provider and route. Omit marks without inventory. For a single provider (including a provider filter), replace the count with sortable context and listed input and output USD per million tokens. Prefer the default offering and mark variable prices, estimates and unknowns. Hide lab on narrow terminals. Keep listing prices separate from verified endpoint billing. F2 sorts, F3 filters by provider, lab, registration, connection, capabilities, listed price, context or dynamic routes and F4 refreshes. In both catalogs, show [Enter] Details for a single offering after filtering and open it directly. For multiple offerings show [Enter] Compare and compare provider, variant, context, input and output per million tokens with registration markers. Esc returns to the previous screen with search and selection intact. Enter on an existing route offers management. Include known public offerings even before connection and return to the selected offering after connecting. Show one entry per canonical model with distinct provider counts. In global and provider-specific results, give each distinct model derivative its own searchable row. Group service and routing options under the corresponding derivative or original. Preserve derivative labels when truncating long titles. Show routers and rolling aliases separately. Offerings show exact provider, variant, registration status, cost units and service-specific limits. Unknown values are visibly distinct from zero, false and empty lists. Details include the proposed alias, upstream route, credential name, identity evidence, capabilities, reasoning choices, expiry and pricing impact before registration.
 
@@ -226,7 +228,7 @@ A provider manifest's sync settings override the global absence policy and thres
 ### Local data and trust boundaries
 
 - Create and replace settings with mode 0600 for the designated runtime user. Refuse to use a literal key from an insecure file. Keep the executable and symlink protected from runtime writes. Permit that user to save private settings atomically without write permission to replace the binary. One option is an installer-managed settings link into a private writable directory, with paths relative to the logical settings location. Document permissions, backup and recovery. Allow the console, sync, cron and updates as root for a root-owned installation (r3 onward). Default to the account running Bash. Root may designate another user with `--user USER`. Require the same owner on upgrades and refuse root access to regular-user runtime state.
-- Use a dedicated revocable management key with the minimum verified grants. Never fall back to a master key. Changing gateway origin requires explicit key selection for the new origin. Mask secrets. Keep keys out of diagnostics, exports, logs, exceptions, arguments, cron, caches, fixtures and JSON state. Store only approved response fields.
+- Use a dedicated revocable management key with the minimum verified grants. Never fall back to a master key. Changing gateway origin requires explicit key selection for the new origin. Mask secrets. Keep keys out of diagnostics, logs, exceptions, arguments, cron, caches, fixtures and JSON state. Explicit private profile backups preserve literal settings and unresolved references. Store only approved response fields.
 - Restrict credentials to intended origins. Prefer HTTPS and allow explicitly trusted private HTTP. Validate destinations, deny cross-origin credential forwarding, encode path components, bound response sizes and timeouts, and identify the application in requests. Limit automatic retries to safe reads with bounded backoff, jitter and Retry-After.
 - Use versioned JSON, UTC timestamps, atomic same-filesystem replacement and bounded OS-backed cross-process locks. Reload durable state under lock. Do not wait for user input while holding a lock. On lock timeout skip the mutation, report contention and return a nonzero CLI status. Keep the TUI usable. Reject corrupt or incompatible state. Upgrade version 1 in memory, preserving names, associations, interrupted operations and matching history. Persist version 2 with a required exclusions map on the next committed state change. New configurations and version 1 have no recorded exclusions. A missing state file loses opt-outs. Document backup and restore before unattended sync. Keep caches disposable. Do not import legacy field ownership.
 - Load cached catalogs immediately and refresh missing or stale entries in the background. Allow explicit refresh. Invalidate on relevant definition or authorization-scope changes. Do not refresh merely because definitions were reread. Preserve and label the last successful cache on failure. Never use stale data alone to authorize a mutation. Fetch Hugging Face data selectively and cache results. Failed registries or update checks must not prevent browsing, diagnostics or otherwise safe sync.
@@ -243,11 +245,15 @@ Manage only the entry identified by this installation and configuration. Preserv
 | --- | --- |
 | `litectl` | Launch the TUI or first-run setup. Require an interactive terminal. |
 | `litectl sync [--dry-run]` | Refresh and reconcile all included deployments or preview the plan. |
+| `litectl backup FILE.json` | Export one private profile without overwriting a file. |
+| `litectl restore FILE.json [--dry-run]` | Validate and preview the local replacement. Require interactive confirmation to write. |
 | `litectl status` | Summarize management, last sync, stale sources, missing confirmations and pending actions. |
 | `litectl doctor` | Read-only connection, permission, configuration and installation checks. Distinguish verified, failed and untested. |
 | `litectl update [--check]` | Check for a newer stable revision and install unless check-only. |
 | `litectl update --revision r42` | Explicitly select a published revision. Warn and require confirmation for downgrade. |
 | `litectl --version`, `litectl --help` | Show revision or generated help offline. |
+
+Keep backup and restore CLI-only. Validate state scope and provider definitions, preserve private permissions, refuse concurrent sync under the profile lock, and revalidate after confirmation. Retain a recovery copy before replacement. Never activate cron, resolve an environment reference or contact LiteLLM during restore. See [backup contents](OPERATIONS.md#portable-json-backup).
 
 Global `--config <path>`. Help, version and the standalone updater do not require gateway settings or credentials. With no default configuration, `sync` fails with setup guidance and `status` reports unconfigured. Status reads local state only and labels unknowns. Doctor may make safe reads, never test writes. A missing credential for an unused provider is not a gateway outage.
 
@@ -269,7 +275,7 @@ curl -fsSL https://raw.githubusercontent.com/bobapplemac/litectl/main/install.sh
 
 ## 10. Delivery and acceptance
 
-### Phase 0 — verify contracts before writes
+### Verify contracts before writes
 
 Start with the [compatibility evidence](COMPATIBILITY.md) for LiteLLM 1.112.2. Record pinned versions, actual permissions, request and response shapes, limitations and unverified items in `docs/COMPATIBILITY.md` during implementation. Earlier results guide the tests. Record litectl results separately.
 
@@ -279,12 +285,7 @@ Start with the [compatibility evidence](COMPATIBILITY.md) for LiteLLM 1.112.2. R
 - Start with pinned source and sanitized fixtures. Use an isolated deployment for live tests with explicit authorization. For any separately approved user-gateway mutations, require a recorded backup before testing, plan cleanup and verify it afterward. Never use production for routine tests.
 - Record a decision for each unverified contract. If safe rename cannot be established, skip renames. If credential listing is unavailable, try known names. Retain sync preferences locally. If completeness or targeted blocking is unverified, warn only. Document unsupported actions and continue independent milestones.
 
-### Implementation milestones
-
-1. Offline configuration, provider validation, real catalog fixtures, normalization, identity candidates and collision tests. Generate reference material from source.
-2. Read-only API access, first run, cached catalog browsing, minimal TUI navigation and deployment previews. Choose a maintained MIT-compatible .NET TUI library after evaluating the actual workflows.
-3. Verified credential and deployment lifecycle, durable exclusions and recovery, authoritative sync, evidence-gated automatic disabling, cron and diagnostics.
-4. Native packaging, installer, updater, release tooling and migration documentation. Run live acceptance only with explicit approval.
+### Build and verification
 
 Keep build, xUnit tests and documentation available through native dotnet commands. Generate help and the CLI reference from command definitions, commented TOML from settings definitions, and the provider reference, JSON Schema and unresolved examples from source. Keep generation separate from checking. Both `make docs-check` and its documented native equivalent must detect stale or missing files without rewriting. Keep developer tooling outside the user-facing command list. Run tests and the deterministic freshness check in CI. Normal tests and documentation require no live credentials or network after dependency restore.
 
