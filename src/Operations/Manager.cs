@@ -37,7 +37,9 @@ internal sealed record Plan(Intent Intent, Deployment Row, SyncRecord? History, 
 
 internal sealed record Preview(Intent Intent, Plan? Plan, string? Problem = null, string? ExistingId = null, ModelName? Collision = null);
 
-internal sealed partial class Manager(Settings settings, ModelApi api)
+internal sealed record WorkProgress(string Stage, string? Detail = null, int Completed = 0, int Total = 0);
+
+internal sealed partial class Manager(Settings settings, ModelApi api, Action<WorkProgress>? progress = null)
 {
     private const string Changed = "The target or plan changed. Review a new preview.";
 
@@ -69,6 +71,7 @@ internal sealed partial class Manager(Settings settings, ModelApi api)
         var requests = selection.ToArray();
         var files = requests.All(i => i.Kind == ActionKind.Remove)
             ? ProviderFiles.Load(settings.Providers) : Definitions(settings);
+        progress?.Invoke(new("Reading LiteLLM inventory"));
         var rows = await api.Inventory(token);
         var routes = new Routes(files, state);
         var cache = new BrowseCache(settings, api);
@@ -78,6 +81,9 @@ internal sealed partial class Manager(Settings settings, ModelApi api)
         var results = new List<Preview>();
         foreach (var request in requests)
         {
+            token.ThrowIfCancellationRequested();
+            progress?.Invoke(new("Checking routes", request.Kind == ActionKind.Add ? request.Target :
+                rows.FirstOrDefault(r => r.Id == request.Target)?.Alias, results.Count, requests.Length));
             var intent = request.Kind == ActionKind.Add && request.NewId == null
                 ? request with { NewId = Guid.NewGuid().ToString() } : request;
             try { results.Add(await Prepare(intent)); }

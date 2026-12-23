@@ -85,7 +85,7 @@ internal sealed partial class Tui
     private void Diagnostics()
     {
         if (offline) throw new ConfigurationError("Go online to test gateway access.");
-        var manager = new Manager(settings, api);
+        var manager = new Manager(settings, api, ReportProgress);
         Run("Checking the installation and read access", manager.Doctor, report =>
             nav.Message(report.Summary, report.Results.Select(x => $"{x.Target}   {x.Result}").ToArray()));
     }

@@ -9,7 +9,7 @@ internal sealed partial class Tui
         if (stateError != null) throw new ConfigurationError(stateError);
         if (offline) throw new ConfigurationError("Go online in Settings before managing models.");
         if (!settings.Configured) throw new ConfigurationError("Connect to LiteLLM in Settings before continuing.");
-        return new(settings, api);
+        return new(settings, api, ReportProgress);
     }
 
     internal static IEnumerable<string> Differences(IEnumerable<FieldChange> fields)
@@ -174,7 +174,7 @@ internal sealed partial class Tui
     private void Preview(Intent intent)
     {
         var manager = Management();
-        Run($"Checking {intent.Provider ?? intent.Target}", ct => manager.Preview([intent], ct), items =>
+        Run("Checking model", ct => manager.Preview([intent], ct), items =>
         {
             var preview = items.Single();
             if (preview.ExistingId is { } existing)
@@ -307,7 +307,7 @@ internal sealed partial class Tui
     {
         var manager = Management();
         if (selection?.Count == 0) { nav.Message("Sync", "No models included in this sync."); return; }
-        Run("Reading live catalogs for preview", ct => manager.Sync(true, selection, ct, providerId: provider), preview =>
+        Run("Preparing sync preview", ct => manager.Sync(true, selection, ct, providerId: provider), preview =>
         {
             if (preview.Length == 0) { nav.Message("Sync", "No models included in sync."); return; }
             var scopeIds = preview.Where(p => p.Success).Select(p => p.Target).ToHashSet();
@@ -315,7 +315,7 @@ internal sealed partial class Tui
             if (preview.All(p => !p.Success)) { nav.Message("Sync unavailable", lines); return; }
             string scope = provider == null ? "" : " on " + files.Providers[provider].Definition.DisplayName;
             nav.Confirm($"Sync {scopeIds.Count} {(scopeIds.Count == 1 ? "model" : "models")}{scope}?", lines, preview.Any(Removal) ? $"Run sync and permanently remove {preview.Count(Removal)}" : "Run sync",
-                () => Run("Synchronizing models", ct => manager.Sync(false, scopeIds, ct, preview, provider), results =>
+                () => Run("Syncing models", ct => manager.Sync(false, scopeIds, ct, preview, provider), results =>
                 {
                     Reload();
                     var all = results.Concat(preview.Where(p => !p.Success)).ToArray();

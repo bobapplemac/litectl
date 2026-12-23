@@ -18,7 +18,9 @@ internal sealed partial class Manager
         List<Outcome> results = [];
         for (int i = 0; i < approved.Length; i++)
         {
+            token.ThrowIfCancellationRequested();
             var plan = approved[i];
+            progress?.Invoke(new("Applying and verifying changes", plan.Alias, i, approved.Length));
             try
             {
                 if (fresh[i].Plan is not { } current || !plan.Same(current))

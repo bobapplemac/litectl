@@ -57,11 +57,13 @@ internal sealed partial class Manager
             state.Save(settings);
         }
         var results = new List<Outcome>();
-        foreach (var step in plan.Steps.Where(s => s.Change))
+        var changes = plan.Steps.Where(s => s.Change).ToArray();
+        foreach (var step in changes)
         {
             try
             {
                 token.ThrowIfCancellationRequested();
+                progress?.Invoke(new(pause ? "Disabling models" : "Restoring models", step.Alias, results.Count, changes.Length));
                 var row = plan.Affected.Single(r => r.Id == step.Id);
                 var kind = pause ? ActionKind.PauseModel : ActionKind.ResumeModel;
                 var change = new Plan(new(kind, row.Id, provider), row, null, row.Alias, Changes.None,

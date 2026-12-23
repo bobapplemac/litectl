@@ -204,7 +204,10 @@ internal sealed partial class Tui
             {
                 var o = list[i];
                 if (!o.Synthetic && o.Provider.Diagnostics is { EndpointPricing: not null } or { AimlChatSchema: true })
+                {
+                    ReportProgress(new("Reading model details", o.Provider.DisplayName));
                     list[i] = o with { Model = await reader.Details(o.Provider, o.Model, ct) };
+                }
             }
             return list;
         }, Show);

@@ -19,6 +19,7 @@ internal sealed partial class Manager
         List<Outcome> results = [];
 
         // Live inventory determines eligibility. History is evidence about a route, never an allowlist.
+        progress?.Invoke(new("Reading LiteLLM inventory"));
         var rows = await api.Inventory(token);
         var visible = rows.ToDictionary(r => r.Id, routes.Bind);
         var targets = selection ?? visible.Keys.Concat(state.Deployments.Keys)
@@ -61,6 +62,7 @@ internal sealed partial class Manager
         if (names == null && included.Any(b => b.History?.Name == null))
         {
             // Don't write the browse cache, including in a dry run. A registry outage never stops metadata sync.
+            progress?.Invoke(new("Reading model names", "models.dev"));
             try { names = new Resolver(Registry.Parse(await api.Registry(token)), crossCheck); }
             catch (Exception e) when (e is ApiError or ConfigurationError) { }
         }
@@ -68,10 +70,14 @@ internal sealed partial class Manager
         // Saved decisions can still be checked against provider evidence during a registry outage.
         names ??= new Resolver(Registry.Empty, crossCheck);
         List<SyncTarget> ready = [];
-        foreach (var group in included.GroupBy(b => b.Provider!.Id))
+        var groups = included.GroupBy(b => b.Provider!.Id).ToArray();
+        int providerIndex = 0, checkedModels = 0;
+        foreach (var group in groups)
         {
             var manifest = Enabled(files, group.Key);
             var provider = manifest.Definition;
+            providerIndex++;
+            progress?.Invoke(new("Reading provider catalogs", $"{provider.DisplayName} · provider {providerIndex} of {groups.Length}"));
             CatalogRead read;
             try
             {
@@ -83,6 +89,7 @@ internal sealed partial class Manager
             }
             catch (Exception e) when (e is ConfigurationError or ApiError)
             {
+                checkedModels += group.Count();
                 foreach (var b in group) Failure(b.Row.Id, group.Key, Problems.Describe(e));
                 continue;
             }
@@ -90,6 +97,8 @@ internal sealed partial class Manager
             {
                 token.ThrowIfCancellationRequested();
                 var row = binding.Row;
+                progress?.Invoke(new("Checking capabilities and pricing", row.Alias, checkedModels, included.Count));
+                checkedModels++;
                 try
                 {
                     var route = binding.Lookup(read.Catalog);
@@ -110,17 +119,25 @@ internal sealed partial class Manager
         }
         var titles = new DisplayTitles(settings, visible.Values, ready.Where(t => t.Name != null)
             .Select(t => (t.Row.Id, DisplayTitles.BaseTitle(t.Name!.Title, t.Read.Manifest.Definition))));
+        int completed = 0;
         foreach (var target in ready)
         {
             token.ThrowIfCancellationRequested();
+            progress?.Invoke(new(dryRun ? "Preparing changes" : "Applying and verifying changes",
+                target.Row.Alias, completed, ready.Count));
             try { results.Add(await Reconcile(target)); }
             catch (Exception e) when (e is ConfigurationError or ApiError)
             {
                 Failure(target.Row.Id, target.History.Provider, Problems.Describe(e));
             }
+            completed++;
         }
         state.LastSync = DateTimeOffset.UtcNow;
-        if (!dryRun) state.Save(settings);
+        if (!dryRun)
+        {
+            progress?.Invoke(new("Saving sync history"));
+            state.Save(settings);
+        }
         return [.. results];
 
         void Failure(string id, string providerId, string message, bool suspend = false)

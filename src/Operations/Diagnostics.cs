@@ -90,13 +90,17 @@ internal sealed partial class Manager
         {
             try
             {
+                progress?.Invoke(new("Reading LiteLLM inventory"));
                 var rows = await api.Inventory(token);
                 Check("LiteLLM inventory", $"Verified · {rows.Count} visible deployments · complete visibility untested");
                 var routes = new Routes(files, state);
                 var included = rows.Select(routes.Bind).Where(b => b.Included).ToArray();
                 Check("Sync", $"{included.Length} included by provider · {rows.Count - included.Length} skipped");
-                foreach (var id in included.Select(b => b.Row.Id).Union(state.Deployments.Keys))
+                var targets = included.Select(b => b.Row.Id).Union(state.Deployments.Keys).ToArray();
+                for (int i = 0; i < targets.Length; i++)
                 {
+                    var id = targets[i];
+                    progress?.Invoke(new("Checking model access", rows.FirstOrDefault(r => r.Id == id)?.Alias, i, targets.Length));
                     try
                     {
                         var binding = routes.Bind(await api.Read(id, token));
@@ -107,10 +111,13 @@ internal sealed partial class Manager
                 var used = included.Select(b => b.Row.Credential).OfType<string>().ToHashSet();
                 var names = files.Providers.Values.Where(v => v.Definition.Enabled)
                     .SelectMany(v => state.For(v.Definition).All()).Concat(used).Distinct().ToArray();
+                progress?.Invoke(new("Checking credential access"));
                 var found = await api.Discover(names, token);
                 Check("Credential list", found.Listing.ToString() + " · by-name checked separately");
-                foreach (string name in names)
+                for (int i = 0; i < names.Length; i++)
                 {
+                    var name = names[i];
+                    progress?.Invoke(new("Checking credential access", Completed: i, Total: names.Length));
                     try
                     {
                         var item = await api.Lookup(name, token);

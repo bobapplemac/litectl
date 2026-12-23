@@ -29,9 +29,9 @@ internal sealed partial class Tui
     private void ReviewConnection(ProviderDefinition provider, string name, ConnectionAction action, Page parent)
     {
         var manager = Management();
-        Run("Checking credential and dependencies", ct => manager.Connection(provider.Id, name, action, ct), plan =>
+        Run("Checking connection · " + provider.DisplayName, ct => manager.Connection(provider.Id, name, action, ct), plan =>
         {
-            void Apply(string? secret) => Run("Checking and applying changes", ct => manager.Connect(plan, secret, ct),
+            void Apply(string? secret) => Run("Updating provider · " + provider.DisplayName, ct => manager.Connect(plan, secret, ct),
                 outcomes =>
                 {
                     nav.PopTo(parent);

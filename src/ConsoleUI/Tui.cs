@@ -12,6 +12,10 @@ internal sealed partial class Tui
     private CancellationTokenSource background = new();
     private CancellationTokenSource? operation;
     private string? busy;
+    private long started;
+    // One foreground operation at a time. Sample its latest immutable snapshot on the UI thread.
+    private volatile WorkProgress? progress;
+    private void ReportProgress(WorkProgress value) => progress = value;
     private readonly Navigation nav;
     private Settings settings;
     private ProviderFiles files = null!;
@@ -45,7 +49,6 @@ internal sealed partial class Tui
     private string Status()
     {
         if (stateError != null) return stateError;
-        if (busy != null) return busy;
         if (gatewayError != null) return gatewayError;
         if (files.Errors.Count > 0) return files.Errors[0];
         if (PendingCount > 0) return $"{PendingCount} pending · open Models to review";
@@ -82,15 +85,31 @@ internal sealed partial class Tui
             var input = Terminal.ReadEventAsync(lifetime.Token).AsTask();
             var ready = events.Reader.WaitToReadAsync(lifetime.Token).AsTask();
             string[]? previous = null;
+            string[]? page = null;
+            Task? tick = null;
             while (!nav.Quit)
             {
                 var size = Terminal.Size;
                 catalogWidth = size.Columns - 6;
-                var frame = Frame.Render(nav, size.Columns, size.Rows, settings.Accent, Status(), busy);
+                // Timer ticks repaint only the indicator. Rebuild lists on input or data changes.
+                page ??= Frame.Render(nav, size.Columns, size.Rows, settings.Accent, Status());
+                long now = Environment.TickCount64;
+                var frame = Frame.Activity(page, size.Columns, settings.Accent, now, busy, now - started,
+                    progress, operation?.IsCancellationRequested == true, loading > 0);
                 Terminal.Write(Frame.Paint(frame, previous));
                 Terminal.Flush();
                 previous = frame;
-                await Task.WhenAny(input, ready);
+                if (operation != null || loading > 0)
+                {
+                    long remaining = Frame.DialogDelay - (now - started);
+                    int delay = operation != null && remaining is > 0 and < 100 ? (int)remaining : 100;
+                    tick ??= Task.Delay(delay, lifetime.Token);
+                    await Task.WhenAny(input, ready, tick);
+                    if (tick.IsCompleted) tick = null;
+                    if (!input.IsCompleted && !ready.IsCompleted) continue;
+                }
+                else await Task.WhenAny(input, ready);
+                page = null;
                 try
                 {
                     if (ready.IsCompleted)
@@ -109,7 +128,6 @@ internal sealed partial class Tui
                         if (operation == null) nav.Handle(key);
                         else if (key.Interrupt || key.Code == TerminalKey.Escape)
                         {
-                            busy = "Cancelling · checking pending work";
                             operation.Cancel();
                         }
                     }
@@ -159,6 +177,8 @@ internal sealed partial class Tui
 
     private void Run<T>(string label, Func<CancellationToken, Task<T>> work, Action<T> apply, Action<Exception>? failure = null)
     {
+        started = Environment.TickCount64;
+        progress = null;
         busy = label;
         operation = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
         var token = operation.Token;
@@ -182,6 +202,7 @@ internal sealed partial class Tui
             {
                 operation.Dispose();
                 operation = null;
+                progress = null;
                 busy = null;
                 finish();
             });

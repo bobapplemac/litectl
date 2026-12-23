@@ -10,6 +10,7 @@ internal sealed partial class Manager
         var state = State.Load(settings);
         var files = Definitions(settings);
         var routes = new Routes(files, state);
+        progress?.Invoke(new("Reading LiteLLM inventory"));
         var rows = await api.Inventory(token);
         var taken = rows.Select(r => r.Alias).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var pending in state.Pending.Values)
@@ -17,9 +18,12 @@ internal sealed partial class Manager
 
         List<Plan> candidates = [];
         List<string> skipped = [];
-        int unchanged = 0;
+        int unchanged = 0, reviewed = 0;
         foreach (var row in rows.OrderBy(r => r.Alias, StringComparer.OrdinalIgnoreCase))
         {
+            token.ThrowIfCancellationRequested();
+            progress?.Invoke(new("Checking model paths", row.Alias, reviewed, rows.Count));
+            reviewed++;
             var binding = routes.Bind(row);
             if (!binding.Included) { skipped.Add($"{row.Alias} · {binding.Status}"); continue; }
             if (binding.History is not { Name: { } name } history)
@@ -65,6 +69,7 @@ internal sealed partial class Manager
         foreach (var plan in approved)
         {
             token.ThrowIfCancellationRequested();
+            progress?.Invoke(new("Updating model paths", plan.Alias, results.Count, approved.Length));
             try
             {
                 await Write(state, fresh[plan.Id], token);

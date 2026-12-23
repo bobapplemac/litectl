@@ -25,7 +25,7 @@ internal static partial class Frame
 
     private static string Crop(string text, int width) => AnsiText.Truncate(Plain(text), width, "...", false, 4);
 
-    public static string[] Render(Navigation nav, int columns, int rows, string color, string status = "", string? busy = null)
+    public static string[] Render(Navigation nav, int columns, int rows, string color, string status = "")
     {
         columns = Math.Clamp(columns, 1, 400);
         rows = Math.Clamp(rows, 1, 200);
@@ -38,8 +38,7 @@ internal static partial class Frame
         var screen = new string[rows];
         Array.Fill(screen, "");
         if (nav.Page.PreviewColor && nav.Page.Selection is { } preview) color = preview;
-        int code = color switch { "green" => 32, "yellow" => 33, "blue" => 34, "magenta" => 35, "white" => 37, _ => 36 };
-        string accent = Environment.GetEnvironmentVariable("NO_COLOR") == null ? $"\x1b[{code}m" : "";
+        string accent = Accent(color);
         const string margin = "  ";
         var header = margin + string.Join("   ", Tabs.Select((tab, i) => i == nav.Tab ? Bold + accent + "\x1b[4m" + tab + Reset : tab));
         string location = $"litectl {Program.Revision}";
@@ -122,8 +121,8 @@ internal static partial class Frame
             if (n > nav.Visible) footer = $"{page.Index + 1}/{n}   " + footer;
         }
 
-        Line(rows - 2, busy ?? (nav.Notice.Length > 0 ? nav.Notice : status), accent);
-        Line(rows - 1, busy != null ? "[Esc/Ctrl+C] Cancel" : footer, Dim);
+        Line(rows - 2, nav.Notice.Length > 0 ? nav.Notice : status, accent);
+        Line(rows - 1, footer, Dim);
         if (nav.QuitPrompt)
         {
             int middle = rows / 2;
