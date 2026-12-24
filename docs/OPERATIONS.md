@@ -19,6 +19,8 @@ The predecessor's provider tag is a routing hint. Conflicting, team, configurati
 
 ## Models and identities
 
+With a configured gateway, **Catalog** initially shows connected providers. Choose **F3 → Provider** to show all providers or one specific catalog. A hollow circle marks models without a connected offering and individual unconnected routes in Compare. Offline browsing still works with cached catalogs. Space or Enter toggles a checkbox. The count includes your search. Esc returns to results and **Reset filters** restores the defaults.
+
 Open **Catalog** and start typing. F2 sorts by model, lab or provider count. F3 filters by lab, provider, capabilities, context, listed input price, connection or registration. Routers and rolling aliases have a dedicated filter. F4 refreshes catalogs. Hiding added models leaves alternative offerings available. In both Catalog and provider searches, model variants such as Uncensored and Thinking get their own rows. With one offering after filters, **[Enter] Details** opens it directly. With several, **[Enter] Compare** shows providers and options such as Free, TEE, Floor and Nitro. Esc returns to the previous screen with your search and selection intact. F2 cycles provider, input, output and context. A ✓ beside a catalog model means at least one offering in the current results is already in LiteLLM, including disabled models and sync exclusions. In Compare, ✓ identifies the exact routes. Offline browsing omits checkmarks. Open the offering to manage it or preview adding a new one. Search matches canonical names, original IDs and published aliases. Open an offering to see the complete upstream ID and evidence. `?` or `unknown` means the provider did not supply a usable value. The comparison view shows USD per million input and output tokens. Deployment fields use USD per token.
 
 Browsing a provider or filtering Catalog to one provider replaces the provider count with context, input and output. F2 cycles through model, lab (when visible), largest context, lowest input and lowest output. Rows show the default listed offering when available, otherwise the first matching published option. Enter compares the exact options. Prices are USD per million tokens. `*` marks variable list prices, `~` marks highest published estimates and `—` means unknown. OpenUncensored and OpenRouter backend prices can differ from the listing. Open a row for the detailed check.
@@ -44,11 +46,13 @@ During a registry outage sync can still apply known metadata to the exact route.
 
 ## Providers and availability
 
-Open **Providers** to see connection status and deployment counts. **Connected** means LiteLLM recognizes the credential name. Inference has not been tested. **Connect provider** lets you enter a key for storage in LiteLLM or search existing names. Press F2 to look up a name directly. When access is denied, check permissions before changing keys. **Manage connection → Technical details** shows the endpoint, credential names and dependency checks.
+Choose **Providers → Add provider**, select the provider and enter the API key. Enter saves it to LiteLLM under the default credential name. Esc cancels. If existing deployments reference that name, review them before continuing. In the picker, F2 links a differently named LiteLLM credential and F3 browses a provider without connecting it.
 
-**Sync this provider** reads fresh inventory and previews only eligible deployments from that provider. It respects sync exclusions and has the same confirmation and absence checks as full sync.
+**Connected** means LiteLLM recognizes the credential name. Inference has not been tested. Use **Update API key** to review the impact of key rotation, or **Advanced** to link an existing name for new models and inspect dependencies. Check permissions if the credential cannot be read.
 
-**Manage connection → Pause provider** affects all clients using the listed deployments. Review the preview before confirming.
+**Sync models** reads fresh inventory and previews only eligible deployments from that provider. It respects sync exclusions and has the same confirmation and absence checks as full sync.
+
+**Pause provider** affects all clients using the listed deployments. Review the preview before confirming.
 
 - Pausing stops local sync and new registrations, resets absence counts and disables the listed enabled deployments in LiteLLM. This explicit action includes models excluded from sync. Credentials, aliases and exclusions are retained.
 - The preview is limited to visible, recognized, writable routes. Other deployments sharing an alias may keep serving. Models added outside litectl during a pause are not automatically blocked. Review **Finish pausing models** when needed.

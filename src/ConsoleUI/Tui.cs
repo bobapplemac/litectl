@@ -55,20 +55,20 @@ internal sealed partial class Tui
         if (update?.Latest is { } latest && Releases.Number(latest) > Releases.Number(Program.Revision))
             return $"litectl {latest} available · open Settings to update";
         if (loading > 0) return $"Refreshing {loading} source{(loading == 1 ? "" : "s")} · browsing available data";
-        var failed = catalogs.Where(p => p.Value.Error != null).Select(p => p.Key).ToArray();
+        var failed = catalogs.Where(p => p.Value.Error != null && InScope(files.Providers[p.Key].Definition, null)).Select(p => p.Key).ToArray();
         if (failed.Length > 0) return "Check Providers · " + string.Join(", ", failed);
         var source = offline ? "Offline" : online ? new Uri(settings.Gateway).Authority : "Catalog only";
-        return $"{source}   {offers.Length} offerings" + (online ? $"   {deployments.Count(b => b.Included)} included" : "");
+        return $"{source}   {offers.Count(o => InScope(o.Provider, null))} offerings" + (online ? $"   {deployments.Count(b => b.Included)} included" : "");
     }
 
     public async Task<int> Run(CancellationToken token)
     {
-        using var session = Terminal.Open(options: new TerminalOptions { TreatControlCAsInput = true });
-        using var raw = Terminal.UseRawMode(TerminalRawModeKind.CBreak);
+        using var session = Terminal.Open(options: new TerminalOptions { TreatControlCAsInput = true, ImplicitStartInput = false });
+        using var raw = Terminal.UseRawMode(TerminalRawModeKind.Raw);
         using var alternate = Terminal.UseAlternateScreen();
         using var hidden = Terminal.HideCursor();
         using var paste = Terminal.EnableBracketedPaste();
-        Terminal.StartInput(new TerminalInputOptions { TreatControlCAsInput = true });
+        await using var keys = new TerminalInput();
         using var cancellation = token.Register(() => events.Writer.TryWrite(() =>
         {
             if (operation != null) operation.Cancel();
@@ -82,7 +82,7 @@ internal sealed partial class Tui
                 nav.Go(CatalogTab);
                 Welcome();
             }
-            var input = Terminal.ReadEventAsync(lifetime.Token).AsTask();
+            var input = keys.Next(lifetime.Token).AsTask();
             var ready = events.Reader.WaitToReadAsync(lifetime.Token).AsTask();
             string[]? previous = null;
             string[]? page = null;
@@ -120,9 +120,10 @@ internal sealed partial class Tui
                     if (input.IsCompleted)
                     {
                         var e = await input;
-                        input = Terminal.ReadEventAsync(lifetime.Token).AsTask();
+                        if (e is TerminalSignalEvent { Kind: TerminalSignalKind.Break }) break;
+                        input = keys.Next(lifetime.Token).AsTask();
                         if (e is TerminalResizeEvent) { previous = null; continue; }
-                        // The Unix backend follows printable key events with a duplicate text run.
+                        // The VT decoder follows printable key events with a duplicate text run.
                         if (e is not (TerminalKeyEvent or TerminalPasteEvent or TerminalSignalEvent)) continue;
                         var key = Key.From(e);
                         if (operation == null) nav.Handle(key);
@@ -144,7 +145,6 @@ internal sealed partial class Tui
         {
             nav.CancelEdit();
             lifetime.Cancel();
-            await Terminal.StopInputAsync();
             operation?.Cancel();
             background.Cancel();
             Terminal.Write("\x1b[0m");

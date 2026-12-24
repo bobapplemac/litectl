@@ -3,9 +3,13 @@ using System.Text.Json;
 namespace Litectl;
 
 internal sealed record ViewPreferences(int CatalogSort = 0, int ProviderSort = 0, string? Lab = null, string? Provider = null,
-    bool HideAdded = false, bool DynamicOnly = false, bool ConnectedOnly = false, int? MinimumContext = null,
+    bool HideAdded = false, bool DynamicOnly = false, bool AllProviders = false, int? MinimumContext = null,
     decimal? MaximumPrice = null, string[]? Capabilities = null, int ModelSort = 0, string ModelFilter = "all")
 {
+    // Accept r6 backup files. Its default connectedOnly=false was not an explicit opt-in.
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public bool? ConnectedOnly { get => null; init { } }
+
     public static string FileFor(Settings settings) => Path.Combine(settings.Data, "views", settings.Scope + ".json");
 
     public static ViewPreferences Read(Settings settings, bool strict = false)

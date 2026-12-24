@@ -5,7 +5,7 @@ namespace Litectl.ConsoleUI;
 
 internal sealed partial class Tui
 {
-    private bool connectedOnly;
+    private bool allProviders;
     private readonly HashSet<string> capabilities = [];
     private int? minimumContext;
     private decimal? maximumPrice;
@@ -17,58 +17,96 @@ internal sealed partial class Tui
 
     private View Catalog() => Results(null);
 
-    private void PickFilter(bool labs)
+    private bool ShowAllProviders => offline || !settings.Configured || allProviders;
+    private bool Connected(ProviderDefinition p) => state.Connected(p, credentials);
+    private string ScopeLabel(string? provider) => (provider ?? providerFilter) is { } id
+        ? files.Providers.GetValueOrDefault(id)?.Definition.DisplayName ?? id
+        : ShowAllProviders ? "All providers" : "Connected providers";
+
+    private void PickProvider()
     {
-        var values = labs ? offers.Where(o => !o.Dynamic).Select(o => o.Lab).Distinct().Order().Select(l => (Id: l, Label: l))
-            : files.Providers.Values.Where(v => v.Definition.Enabled).Select(v => (v.Definition.Id, Label: v.Definition.DisplayName));
-        void Set(string? id)
+        void Set(string? id, bool all = false)
         {
-            if (labs) { labFilter = id; if (id != null) dynamicOnly = false; }
-            else providerFilter = id;
+            providerFilter = id;
+            allProviders = all;
             nav.Back();
         }
-        nav.Push(() => new(labs ? "Lab" : "Provider",
-            [new("any", "Any", () => Set(null)), .. values.Select(v => new Choice(v.Id, v.Label, () => Set(v.Id)))]), results: true);
+        nav.Push(() => new("Provider", [
+            .. offline || !settings.Configured ? Array.Empty<Choice>() : [new("connected", "Connected providers", () => Set(null))],
+            new("all", "All providers", () => Set(null, true)),
+            .. AvailableProviders().Select(p => new Choice("provider/" + p.Id, p.DisplayName + ConnectionLabel(p), () => Set(p.Id)))
+        ]), results: true);
     }
 
-    private string Filters()
+    private string ConnectionLabel(ProviderDefinition p) =>
+        !settings.Configured || offline || Connected(p) ? "" : " · " + ProviderStatus(p);
+
+    private void PickLab(string? provider)
     {
-        List<string> parts = [];
+        void Set(string? lab)
+        {
+            labFilter = lab;
+            if (lab != null) dynamicOnly = false;
+            nav.Back();
+        }
+        nav.Push(() => new("Lab", [
+            new("any", "All labs", () => Set(null)),
+            .. offers.Where(o => !o.Dynamic && InScope(o.Provider, provider)).Select(o => o.Lab).Distinct().Order()
+                .Select(l => new Choice(l, l, () => Set(l)))
+        ]), results: true);
+    }
+
+    private string Filters(string? provider)
+    {
+        List<string> parts = [ScopeLabel(provider)];
         if (labFilter != null) parts.Add(labFilter);
-        if (providerFilter != null) parts.Add(providerFilter);
         if (hideAdded) parts.Add("not added");
         if (dynamicOnly) parts.Add("routers and rolling aliases");
-        if (connectedOnly) parts.Add("connected");
         if (minimumContext != null) parts.Add($"context >= {minimumContext}");
         if (maximumPrice != null) parts.Add($"listed input <= ${maximumPrice}/M");
         parts.AddRange(capabilities.Select(Field));
-        return parts.Count == 0 ? "none" : string.Join(", ", parts);
+        return string.Join(" · ", parts);
     }
 
-    private void FilterMenu()
+    private void FilterMenu(string? provider)
     {
-        Choice Check(string label, bool selected, Action toggle) => new(label, (selected ? "[x] " : "[ ] ") + label, toggle);
-        string[] options = ["supports_vision", "supports_function_calling", "supports_reasoning", "supports_response_schema", "supports_prompt_caching"];
+        var parent = nav.Page;
+        Choice Check(string label, bool selected, Action toggle) =>
+            new(label, (selected ? "[x] " : "[ ] ") + label, toggle, Toggle: true);
+        void Reset()
+        {
+            if (provider == null) { providerFilter = null; allProviders = false; }
+            labFilter = null;
+            dynamicOnly = hideAdded = false;
+            capabilities.Clear();
+            minimumContext = null;
+            maximumPrice = null;
+        }
+        (string Key, string Label)[] options = [
+            ("supports_function_calling", "Tool calling"), ("supports_reasoning", "Reasoning"),
+            ("supports_vision", "Vision"), ("supports_response_schema", "Structured output"),
+            ("supports_prompt_caching", "Prompt caching")];
         nav.Push(() => new("Model filters",
             [
-                new("lab", "Lab   " + (labFilter ?? "Any"), () => PickFilter(true)),
-                new("provider", "Provider   " + (providerFilter ?? "Any"), () => PickFilter(false)),
-                Check("Hide already added models", hideAdded, () => hideAdded = !hideAdded),
-                Check("Routers and rolling aliases only", dynamicOnly, () => { dynamicOnly = !dynamicOnly; labFilter = null; }),
-                Check("Connected providers only", connectedOnly, () => connectedOnly = !connectedOnly),
-                .. options.Select(key => Check(Field(key), capabilities.Contains(key), () =>
-                    { if (!capabilities.Remove(key)) capabilities.Add(key); })),
-                new("context", "Minimum context", () => nav.Ask("Minimum tokens · blank clears", minimumContext?.ToString() ?? "", text =>
+                .. provider == null ? new Choice[] { new("provider", "Provider             " + ScopeLabel(null), PickProvider) } : [],
+                new("lab", "Lab                  " + (labFilter ?? "All"), () => PickLab(provider)),
+                new("context", "Minimum context      " + (minimumContext?.ToString("N0") ?? "Any"), () => nav.Ask("Minimum tokens · blank clears", minimumContext?.ToString() ?? "", text =>
                 {
                     minimumContext = text == "" ? null : int.TryParse(text, out int n) && n > 0 ? n : throw new ConfigurationError("Use a positive token count.");
                 })),
-                new("price", "Maximum listed input USD per million", () => nav.Ask("Maximum USD/M · blank clears", maximumPrice?.ToString(CultureInfo.InvariantCulture) ?? "", text =>
+                new("price", "Maximum input price  " + (maximumPrice == null ? "Any" : $"${maximumPrice}/M"), () => nav.Ask("Maximum listed input USD per million · blank clears", maximumPrice?.ToString(CultureInfo.InvariantCulture) ?? "", text =>
                 {
                     maximumPrice = text == "" ? null : decimal.TryParse(text, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var n) && n >= 0
                         ? n : throw new ConfigurationError("Use a nonnegative price in USD.");
                 })),
-                new("clear", "Clear filters", () => { labFilter = providerFilter = null; dynamicOnly = hideAdded = false; capabilities.Clear(); minimumContext = null; maximumPrice = null; connectedOnly = false; })
-            ], [Filters(), "Unknown values do not pass active filters. Esc returns to browsing."]));
+                Check("Hide already added models", hideAdded, () => hideAdded = !hideAdded),
+                .. options.Select(pair => Check(pair.Label, capabilities.Contains(pair.Key), () =>
+                    { if (!capabilities.Remove(pair.Key)) capabilities.Add(pair.Key); })),
+                Check("Routers and rolling aliases only", dynamicOnly, () => { dynamicOnly = !dynamicOnly; labFilter = null; }),
+                new("clear", "Reset filters", Reset)
+            ], [$"{parent.Matches(parent.Content()).Count(c => c.Id != AddProviderId && c.Id != "+browse")} matching models" +
+                (parent.Query == "" ? "" : " · Search  " + parent.Query)],
+            "[Space] Toggle  [Enter] Select  [Esc] Back"));
     }
 
     private static JsonElement Fact(Offering o, string field)
@@ -93,8 +131,11 @@ internal sealed partial class Tui
         return rate is >= 0 and <= decimal.MaxValue / 1_000_000 ? rate * 1_000_000 : null;
     }
 
-    private bool Eligible(Offering o) => (!connectedOnly || state.Connected(o.Provider, credentials))
-        && (minimumContext == null || Number(o, "max_input_tokens") >= minimumContext)
+    private bool InScope(ProviderDefinition p, string? provider) =>
+        (provider ?? providerFilter) is { } id ? id == p.Id : ShowAllProviders || Connected(p);
+
+    private bool Eligible(Offering o) =>
+        (minimumContext == null || Number(o, "max_input_tokens") >= minimumContext)
         && (maximumPrice == null || PerMillion(o, "input_cost_per_token", listed: true) <= maximumPrice)
         && capabilities.All(c => Fact(o, c).ValueKind == JsonValueKind.True);
 
@@ -108,7 +149,7 @@ internal sealed partial class Tui
 
     private IEnumerable<Offering> Filtered(string? provider) => offers.Where(o =>
         o.Dynamic == dynamicOnly && (labFilter == null || o.Lab == labFilter)
-        && ((provider ?? providerFilter) == null || o.Provider.Id == (provider ?? providerFilter))
+        && InScope(o.Provider, provider)
         && Eligible(o) && (!hideAdded || !online || !Matches(o).Any()));
 
     private static string Keywords(Offering o) =>
@@ -145,23 +186,38 @@ internal sealed partial class Tui
             else catalogSort = (catalogSort + 1) % 3;
         }
         var lines = new List<string>();
-        var used = catalogs.Where(c => (provider ?? providerFilter) == null || c.Key == (provider ?? providerFilter))
+        var used = catalogs.Where(c => InScope(files.Providers[c.Key].Definition, provider))
             .Where(c => c.Value.Data != null).ToArray();
         var stale = used.Where(c => c.Value.Stale(settings) || c.Value.Error != null).Select(c => c.Key).ToArray();
         if (stale.Length > 0) lines.Add("Stale · " + string.Join(", ", stale) + " · [F4] Refresh");
         else if (used.Any(c => !c.Value.Live)) lines.Add("Cached · oldest refresh " + Age(used.Min(c => c.Value.Fetched)));
-        if (Filters() != "none") lines.Add("Filters   " + Filters());
+        lines.Add(Filters(provider) + ((provider ?? providerFilter) is { } id && files.Providers.TryGetValue(id, out var f)
+            ? ConnectionLabel(f.Definition) : ""));
+        if (!single && !ShowAllProviders && !AvailableProviders().Any(Connected))
+        {
+            bool checking = credentials.Listing == Access.Untested && loading > 0;
+            lines.Add(checking ? "Checking provider connections…" : "No connected providers");
+            return new("Catalog", checking ? [] : [
+                new(AddProviderId, "+ Add provider", AddProvider),
+                new("+browse", "Browse all providers", () => allProviders = true)
+            ], lines, "[F3] Filter  [F4] Refresh  [Enter] Select",
+                Sort, FilterMenu: () => FilterMenu(null), Refresh: () => Refresh("*"));
+        }
         if (single) lines.Add("Listed USD per million tokens   ·   * Variable   ~ Estimate   — Unknown");
+        int labWidth = Math.Clamp(width / 4, 8, 18);
+        int titleWidth = Math.Clamp(width - labWidth - 15, 10, 40);
+        bool Unlinked(ProviderDefinition p) => online && !Connected(p);
+        if (!single && ShowAllProviders && AvailableProviders().Any(Unlinked)) lines.Add("○ Available only through unconnected providers");
         const string controls = "[F2] Sort  [F3] Filter  [F4] Refresh  ";
         return new(provider ?? "Catalog", sorted.Select(g => new Choice(g.Items.Key,
-            (online ? CatalogMarker(g.Items, deployments) : "  ") +
+            (g.Items.All(o => Unlinked(o.Provider)) ? "○ " : online ? CatalogMarker(g.Items, deployments) : "  ") +
             (single ? ProviderRow(g.Main, width)
-                : $"{Frame.CatalogCell(g.Main.CatalogTitle, 40)}  {Frame.Cell(g.Main.Lab, 18)}  {g.Count,5}"),
+                : $"{Frame.CatalogCell(g.Main.CatalogTitle, titleWidth)}  {Frame.Cell(g.Main.Lab, labWidth)}  {g.Count,5}"),
             () => OpenOffers(g.Items.ToArray(), g.Main.CatalogTitle), g.Words,
             Hint: g.Items.Count() == 1 ? controls + "[Enter] Details  [Esc] Back" : controls + "[Enter] Compare  [Esc] Back")),
-            lines, controls + "[Esc] Back", Sort, FilterMenu: FilterMenu, Refresh: () => Refresh(provider ?? "*"),
+            lines, controls + "[Esc] Back", Sort, FilterMenu: () => FilterMenu(provider), Refresh: () => Refresh(provider ?? providerFilter ?? "*"),
             Header: single ? "    " + ProviderColumns(width, Column("Model"), Column("Lab"), Column("Context"), Column("Input"), Column("Output"))
-                : $"    {Frame.Cell(Column("Model"), 40)}  {Frame.Cell(Column("Lab"), 18)}  {Column("Providers")}");
+                : $"    {Frame.Cell(Column("Model"), titleWidth)}  {Frame.Cell(Column("Lab"), labWidth)}  {Column("Providers")}");
     }
 
     internal static string ProviderRow(Offering o, int width) =>
@@ -234,10 +290,11 @@ internal sealed partial class Tui
             static string Columns(string name, string variant, string context, string input, string output) =>
                 $"{Frame.Cell(name, 16)} {Frame.Cell(variant, 21)} {context,9} {input,10} {output,10}";
             return new(title, sorted.Select(o =>
-                new Choice(o.Key, Columns((online && Matches(o).Any() ? "✓ " : "") + o.Provider.DisplayName,
+                new Choice(o.Key, Columns((online && !Connected(o.Provider) ? "○ " : online && Matches(o).Any() ? "✓ " : "") + o.Provider.DisplayName,
                     o.Label, Number(o, "max_input_tokens")?.ToString("N0", CultureInfo.InvariantCulture) ?? "—",
                     Price(o), Price(o, "output_cost_per_token")), () => Detail(o), Keywords(o))),
                 ["USD per million tokens   ·   ✓ Added   ·   — Unknown",
+                 .. items.Any(o => online && !Connected(o.Provider)) ? new[] { "○ Not connected" } : [],
                  .. items.Any(o => o.Model.Warnings.Contains(EndpointPrices.Estimate)) ? new[] { "~ Highest published estimate per token category" } : [],
                  .. items.GroupBy(o => o.Alias, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1)
                     .Select(g => "Shared alias   " + g.Key)],
@@ -253,7 +310,7 @@ internal sealed partial class Tui
     {
         var name = state.For(o.Provider).Primary;
         yield return o.Alias;
-        yield return $"{o.Provider.DisplayName} · {o.Label} · {Registered(o)} · {catalogs[o.Provider.Id].Label(settings)}";
+        yield return $"{o.Provider.DisplayName} · {o.Label}{ConnectionLabel(o.Provider)} · {Registered(o)} · {catalogs[o.Provider.Id].Label(settings)}";
         yield return "Exact upstream   " + o.Route;
         yield return $"Credential   {name} · {credentials.Status(name)}";
         yield return (o.ConfirmIdentity ? "Review   " : "Identity   ") + o.Evidence;
@@ -277,7 +334,7 @@ internal sealed partial class Tui
     {
         var o = offers.Any(o => o.Key == selected.Key) ? selected : null;
         if (o == null) return new("Offering unavailable", [], ["Refresh or choose another route."]);
-        List<Choice> choices = [new("provider", "Provider and credentials", () => Provider(o.Provider.Id))];
+        List<Choice> choices = [new("provider", "Provider", () => Provider(o.Provider.Id))];
         var existing = online ? Matches(o).ToArray() : [];
         if (existing.Length > 0)
             choices.Insert(0, new("manage", "Manage model", () =>
@@ -292,7 +349,7 @@ internal sealed partial class Tui
                 choices.Insert(0, new("resume", "Resume provider", () =>
                     ReviewConnection(o.Provider, state.For(o.Provider).Primary, ConnectionAction.Resume, nav.Page)));
             else if (!state.Connected(o.Provider, credentials))
-                choices.Insert(0, new("connect", $"Connect {o.Provider.DisplayName}", () => ConnectionMenu(o.Provider)));
+                choices.Insert(0, new("connect", $"Connect {o.Provider.DisplayName}", () => ConnectProvider(o.Provider)));
             else choices.Insert(0, new("add", "Preview adding model", () => Preview(new(ActionKind.Add, o.Route, o.Provider.Id))));
         }
         if ((o.Model.Weights ?? o.Model.BaseModel) is { } repo)

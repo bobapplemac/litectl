@@ -5,6 +5,33 @@ namespace Litectl.Tests;
 
 public class NavigationTests
 {
+    [Fact]
+    public void CatalogShortcutsLeaveSearchAndPastedTextAlone()
+    {
+        int sort = 0, filter = 0, refresh = 0;
+        var nav = new Navigation(new Page(() => new("Catalog", [], Apply: () => sort++,
+            FilterMenu: () => filter++, Refresh: () => refresh++), results: true));
+        nav.Handle(Key.TextKey("ofr 234"));
+        nav.Handle(new(TerminalKey.Unknown, "3", Control: true, Paste: true));
+        foreach (string text in new[] { "2", "3", "4" })
+            nav.Handle(new(TerminalKey.Unknown, text, Control: true));
+        Assert.Equal((1, 1, 1), (sort, filter, refresh));
+        Assert.Equal("ofr 234", nav.Page.Query);
+    }
+
+    [Fact]
+    public void OldUnrestrictedDefaultDoesNotOptIntoPublicCatalogs()
+    {
+        var old = System.Text.Json.JsonSerializer.Deserialize<ViewPreferences>(
+            """{"connectedOnly":false,"hideAdded":true,"catalogSort":2}""", Disk.Json)!;
+        Assert.False(old.AllProviders);
+        Assert.True(old.HideAdded);
+        Assert.Equal(2, old.CatalogSort);
+        var saved = System.Text.Json.JsonSerializer.Serialize(old with { AllProviders = true }, Disk.Json);
+        Assert.True(System.Text.Json.JsonSerializer.Deserialize<ViewPreferences>(saved, Disk.Json)!.AllProviders);
+        Assert.DoesNotContain("connectedOnly", saved);
+    }
+
     private static Navigation Build()
     {
         var root = new Page(() => new("Testing", []));

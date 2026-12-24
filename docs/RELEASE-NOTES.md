@@ -1,8 +1,7 @@
-## r6 · Sync history, portable backups and easier browsing
+## r7 · Catalog filters and simpler provider setup
 
-- See the latest full sync, expected schedule and models needing attention on the Models tab. Review changes and failures from the last 30 runs in Sync history.
-- Back up a profile to a single JSON file with `litectl backup FILE.json`. Preview a restore with `litectl restore FILE.json --dry-run` before running `litectl restore FILE.json`. Protect the plaintext backup like your management key. Restore leaves scheduling off.
-- Return to Models and Catalog with your filters and sort order saved. See when catalog data is stale and press F5 to copy a model path in terminals supporting OSC 52.
-- Review available release notes in Settings before updating.
-
-Existing cron jobs continue to run. Resave the schedule once to distinguish scheduled runs from manual syncs in history.
+- Catalog starts with connected providers. Choose **F3 → Provider → All providers** to browse before connecting, or select one provider. Your choice is saved per gateway.
+- Toggle filters with Space or Enter and see the matching model count as you go. Reset filters returns to connected providers.
+- Choose **Providers → Add provider**, select a provider and paste its API key. LiteLLM stores the key under the default name. You can also link an existing credential.
+- Update a key, sync models or pause a provider from its main screen. Advanced contains credential links and technical details.
+- F2, F3 and F4 work with more terminal key sequences. Sort indicators fit an 80-column catalog.

@@ -4,7 +4,7 @@ using XenoAtom.Terminal;
 namespace Litectl.ConsoleUI;
 
 internal sealed record Choice(string Id, string Label, Action Open, string? Keywords = null, bool Warning = false, DeploymentItem? Item = null,
-    string? Hint = null);
+    string? Hint = null, bool Toggle = false);
 
 internal sealed record View(string Title, IEnumerable<Choice> Choices, IEnumerable<string>? Lines = null,
     string? Hint = null, Action? Apply = null, string? Crumb = null, DeploymentList? List = null,
@@ -36,12 +36,17 @@ internal sealed class Page(Func<View> content, bool results = false, bool confir
     public int Scroll { get; set; }
     public string? Selection { get; set; }
 
-    public Choice[] Filter(View view)
+    public IEnumerable<Choice> Matches(View view)
     {
         var terms = Query.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        var choices = view.Choices.Where(c => terms.All(term =>
+        return view.Choices.Where(c => terms.All(term =>
             c.Label.Contains(term, StringComparison.OrdinalIgnoreCase) ||
-            c.Keywords?.Contains(term, StringComparison.OrdinalIgnoreCase) == true)).ToArray();
+            c.Keywords?.Contains(term, StringComparison.OrdinalIgnoreCase) == true));
+    }
+
+    public Choice[] Filter(View view)
+    {
+        var choices = Matches(view).ToArray();
         int saved = Array.FindIndex(choices, c => c.Id == Selection);
         Index = Math.Clamp(saved >= 0 ? saved : Index, 0, Math.Max(0, choices.Length - 1));
         Selection = choices.ElementAtOrDefault(Index)?.Id;
@@ -236,6 +241,19 @@ internal sealed class Navigation(params Page[] roots)
 
         var page = Page;
         var view = page.Content();
+        // Legacy Ctrl+3 is indistinguishable from Esc. Preserve Esc in that case.
+        if (!key.Paste)
+        {
+            key = key.Text switch
+            {
+                "2" when key.Control => new(TerminalKey.F2),
+                "3" when key.Control => new(TerminalKey.F3),
+                "4" when key.Control => new(TerminalKey.F4),
+                "\0" => new(TerminalKey.F2),
+                "\u001c" => new(TerminalKey.F4),
+                _ => key
+            };
+        }
         if (key.Code == TerminalKey.F5 && view.Copy != null)
         {
             var matches = page.Filter(view);
@@ -321,6 +339,8 @@ internal sealed class Navigation(params Page[] roots)
             page.Scroll = Math.Clamp(page.Scroll + (key.Code == TerminalKey.PageDown ? step : -step), 0, MaxScroll);
         }
         else if (key.Code == TerminalKey.F2) view.Apply?.Invoke();
+        else if (!key.Paste && (key.Code == TerminalKey.Space || key.Text == " ") && n > 0 && choices[page.Index].Toggle)
+            choices[page.Index].Open();
         else if (key.Code == TerminalKey.Enter && !page.Searching && n == 0) Back();
         else if (key.Code == TerminalKey.Enter && n > 0) choices[page.Index].Open();
         else if (page.Numbered(view, n) && !key.Paste && key.Text is [>= '0' and <= '9'])

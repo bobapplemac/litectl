@@ -9,6 +9,7 @@ import subprocess
 import sys
 import termios
 import time
+import tempfile
 from pathlib import Path
 
 binary = Path(sys.argv[1]).resolve()
@@ -38,7 +39,9 @@ def expect(marker, send=b""):
 
 
 resize(24, 80)
-process = subprocess.Popen([binary], stdin=slave, stdout=slave, stderr=slave, env=env, cwd="/")
+profile = tempfile.TemporaryDirectory()
+(Path(profile.name) / "settings.toml").touch(mode=0o600)
+process = subprocess.Popen([binary, "--config", str(Path(profile.name) / "settings.toml")], stdin=slave, stdout=slave, stderr=slave, env=env, cwd="/")
 try:
     expect(b"Welcome to litectl")
     expect(b"gateway URL", b"1")
@@ -49,6 +52,24 @@ try:
     expect(b"*********", b"\x1b[200~private-test\x1b[201~")
     expect(b"Work offline", b"\x1b")
     expect(b"[F3] Filter", b"3")
+    expect("Lab ↑".encode(), b"\x1b[12~")
+    expect(b"Model filters", b"\x1b[13~")
+    expect(b"> [ ] Hide already added", b"\x1b[B" * 4)
+    expect(b"[x] Hide already added", b" ")
+    expect(b"[ ] Hide already added", b"\r")
+    expect(b"[F3] Filter", b"\x1b")
+    expect(b"Go online", b"\x1b[14~")
+    expect(b"[F3] Filter", b"\x1b")
+    expect("Providers ↓".encode(), b"\x1b[50;5u")
+    expect(b"Go online", b"\x1b[52;5u")
+    expect(b"[F3] Filter", b"\x1b")
+    expect(b"Model filters", b"\x1b[51;5u")
+    expect(b"[F3] Filter", b"\x1b")
+    expect(b"Model filters", b"\x1b[27;5;51~")
+    expect(b"[F3] Filter", b"\x1b[27u")
+    expect("Model ↑".encode(), b"\x00")
+    expect(b"Go online", b"\x1c")
+    expect(b"[F3] Filter", b"\x1b")
     expect(b"Model filters", b"\x1bOR")
     expect(b"[F3] Filter", b"\x1b")
     expect(b"View models", b"\x1b[Z")
@@ -72,6 +93,10 @@ try:
     expect(b"View models", b"\t")
     expect(b"[F3] Filter", b"\t")
     expect(b"Qwen 4_", b"Qwen 4")
+    expect(b"Model filters", b"\x1b[[C")
+    expect(b"Qwen 4_", b"\x1b")
+    expect(b"Model filters", b"\x1b[R")
+    expect(b"Qwen 4_", b"\x1b")
     expect(b"Qwen _", b"\x7f")
     expect(b"Quit litectl?", b"\x03")
     expect(b"[F3] Filter", b"\r")
@@ -97,7 +122,11 @@ try:
     expect(b"> Quit", b"\x1b[C")
     os.write(master, b"\r")
     assert process.wait(timeout=10) == 0
+    while select.select([master], [], [], 0)[0]:
+        capture.extend(os.read(master, 65536))
     assert termios.tcgetattr(slave) == original, "Terminal mode was not restored"
+    assert b"\x1b[>1u" in capture and b"\x1b[<u" in capture
+    assert all(b"[Ctrl+" + k + b"]" not in capture for k in (b"2", b"3", b"4", b"O", b"F", b"R"))
     assert b"private-test" not in capture
     assert b"Depth " not in capture and b"Esc x" not in capture
     assert b"Catalog > " in capture and b"All models" in capture
@@ -108,3 +137,4 @@ finally:
         process.wait()
     os.close(master)
     os.close(slave)
+    profile.cleanup()

@@ -22,23 +22,53 @@ internal sealed partial class Tui
         };
     }
 
+    private const string AddProviderId = "+add";
+    private IEnumerable<ProviderDefinition> AvailableProviders() =>
+        files.Providers.Values.Select(v => v.Definition).Where(p => p.Enabled).OrderBy(p => p.DisplayName, StringComparer.OrdinalIgnoreCase);
+
     private View Providers()
     {
-        var providers = files.Providers.Values.Select(v => v.Definition).ToArray();
-        int count = providers.Count(p => p.Enabled && state.Connected(p, credentials));
-        return new("Providers", [
-            .. providers.Select(p =>
-            {
-                int models = deployments.Count(x => x.Provider?.Id == p.Id);
-                var status = ProviderStatus(p);
-                string quantity = online ? $"{models,3} {(models == 1 ? "model" : "models")}" : "";
-                return new Choice(p.Id, $"{p.DisplayName,-18} {status,-17} {quantity}", () => Provider(p.Id),
-                    state.For(p).Primary, Warning: status is "Needs attention" or "Pause incomplete");
-            }),
-            .. offline ? Array.Empty<Choice>() : [new("read", "Refresh", () => Reload(start: true))]
-        ], [online ? $"{count} connected · {deployments.Count(b => b.Provider != null)} models"
+        var providers = AvailableProviders().ToArray();
+        var choices = new List<Choice>();
+        foreach (var p in providers)
+        {
+            int models = deployments.Count(x => x.Provider?.Id == p.Id);
+            var status = ProviderStatus(p);
+            if (!offline && models == 0 && !state.For(p).Disconnected && !Connected(p)
+                && credentials.Status(state.For(p).Primary) is Access.Missing or Access.Untested) continue;
+            string quantity = online ? $"{models,3} {(models == 1 ? "model" : "models")}" : "";
+            choices.Add(new(p.Id, $"{p.DisplayName,-18} {status,-17} {quantity}", () => Provider(p.Id),
+                state.For(p).Primary, Warning: status is "Needs attention" or "Pause incomplete"));
+        }
+        if (!offline && (!settings.Configured || providers.Any(p => !Connected(p) && !state.For(p).Disconnected)))
+            choices.Add(settings.Configured ? new(AddProviderId, "+ Add provider", AddProvider)
+                : new("setup", "Connect to LiteLLM", Setup));
+        return new("Providers", choices, [online ? $"{providers.Count(Connected)} connected · {deployments.Count(b => b.Provider != null)} models"
             : offline ? "Offline · cached catalogs" : gatewayError ?? (settings.Configured ? "Checking LiteLLM" : "No gateway configured"),
-            .. files.Errors]);
+            .. files.Errors], offline ? null : "[Enter] Open  [F4] Refresh  [Tab] Switch",
+            Refresh: offline ? null : () => Reload(start: true));
+    }
+
+    private void AddProvider()
+    {
+        var parent = nav.Page;
+        nav.Push(() =>
+        {
+            var options = AvailableProviders().Where(p => !Connected(p) && !state.For(p).Disconnected)
+                .Select(p => new Choice(p.Id, p.DisplayName + (ProviderStatus(p) is "Not connected" ? "" : ConnectionLabel(p)),
+                    () => ConnectProvider(p, parent))).ToArray();
+            ProviderDefinition? Selected()
+            {
+                var page = nav.Page;
+                var selected = page.Filter(new("Add provider", options)).ElementAtOrDefault(page.Index);
+                return selected == null ? null : files.Providers[selected.Id].Definition;
+            }
+            return new("Add provider", options, options.Length == 0 ? ["All available providers are connected or paused."] :
+                ["Choose a provider to enter its API key. Keys stay in LiteLLM."],
+                "[Enter] Connect  [F2] Link existing  [F3] Browse  [Esc] Back",
+                () => { if (Selected() is { } p) LinkExisting(p, parent); },
+                FilterMenu: () => { if (Selected() is { } p) Search(p.Id); });
+        });
     }
 
     private void Provider(string id) => nav.Push(() =>
@@ -49,45 +79,42 @@ internal sealed partial class Tui
         var catalog = catalogs.GetValueOrDefault(id);
         var rows = deployments.Where(b => b.Provider?.Id == id).ToArray();
         bool active = p.Enabled && !offline && settings.Configured;
-        bool connected = state.Connected(p, credentials);
+        bool connected = Connected(p);
         var list = new List<Choice>();
         if (!settings.Configured) list.Add(new("setup", "Connect to LiteLLM", Setup));
         else if (active && link.Disconnected)
             list.Add(new("resume", "Resume provider", () => ReviewConnection(p, link.Primary, ConnectionAction.Resume, nav.Page)));
         else if (active && !connected)
-            list.Add(new("connect", "Connect provider", () => ConnectionMenu(p)));
+            list.Add(new("connect", "Connect provider", () => ConnectProvider(p)));
         if (p.Enabled) list.Add(new("browse", "Browse catalog", () => Search(provider: id)));
         if (rows.Length > 0 || connected)
             list.Add(new("models", "View models", () => ListDeployments(p.DisplayName, b => b.Provider?.Id == id)));
         if (active && !link.Disconnected && (connected || rows.Any(b => b.Included)))
-            list.Add(new("sync", "Sync this provider", () => PreviewSync(null, id)));
-        if (active && (connected || link.Disconnected || rows.Length > 0))
-            list.Add(new("manage", "Manage connection", () => ManageConnection(p)));
-        else list.Add(new("details", "Technical details", () => ProviderDetails(p)));
-        if (p.Enabled && !offline) list.Add(new("refresh", "Refresh catalog", () => Refresh(id)));
+            list.Add(new("sync", "Sync models", () => PreviewSync(null, id)));
+        if (active && connected)
+            list.Add(new("replace", "Update API key", () => ReviewConnection(p, link.Primary, ConnectionAction.Replace, nav.Page)));
+        bool serving = rows.Any(b => b.Row.Blocked == false);
+        if (active && (connected || serving || !link.Disconnected && rows.Length > 0))
+            list.Add(new("pause", link.Disconnected ? "Finish pausing models" : "Pause provider",
+                () => ReviewConnection(p, link.Primary, ConnectionAction.Pause, nav.Page)));
+        list.Add(new("advanced", "Advanced", () => Advanced(p)));
         List<string> info = [ProviderStatus(p) + (online ? $" · {rows.Length} deployed" : "")];
         if (catalog != null) info.Add((catalog.Data == null ? "" : $"{catalog.Data.Models.Count} in catalog · ") + (catalog.Error != null || catalog.Stale(settings) ? catalog.Label(settings) : "Updated " + Age(catalog.Fetched)));
-        if (link.Disconnected && rows.Any(b => b.Row.Blocked == false))
-            info.Add("Some models are serving. Open Manage connection to finish pausing.");
+        if (link.Disconnected && serving) info.Add("Some models are still serving. Choose Finish pausing models.");
         if (active && credentials.Status(link.Primary) is Access.Denied or Access.Ambiguous or Access.Failed)
-            info.Add("Check credential access in Technical details before changing keys.");
+            info.Add("Check credential access under Advanced before changing keys.");
         return new(p.DisplayName, list, info);
     });
 
-    private void ManageConnection(ProviderDefinition p) => nav.Push(() =>
+    private void Advanced(ProviderDefinition p) => nav.Push(() =>
     {
         var link = state.For(p);
-        var rows = deployments.Where(b => b.Provider?.Id == p.Id);
         List<Choice> choices = [];
-        if (!offline && state.Connected(p, credentials))
-            choices.Add(new("replace", "Update API key", () => ReviewConnection(p, link.Primary, ConnectionAction.Replace, nav.Page)));
-        if (!offline && !link.Disconnected)
-            choices.Add(new("change", "Change credential", () => ConnectionMenu(p)));
+        if (!offline && settings.Configured && p.Enabled && !link.Disconnected)
+            choices.Add(new("change", "Link existing LiteLLM credential", () => LinkExisting(p)));
         choices.Add(new("details", "Technical details", () => ProviderDetails(p)));
-        if (!offline && (!link.Disconnected || rows.Any(b => b.Row.Blocked == false)))
-            choices.Add(new("pause", link.Disconnected ? "Finish pausing models" : "Pause provider",
-                () => ReviewConnection(p, link.Primary, ConnectionAction.Pause, nav.Page)));
-        return new("Manage connection", choices,
+        if (!offline && p.Enabled) choices.Add(new("refresh", "Refresh catalog", () => Refresh(p.Id)));
+        return new("Advanced", choices,
             [$"Credential   {link.Primary}", $"Used by   {deployments.Count(b => b.Row.Credential == link.Primary)} visible models"]);
     });
 

@@ -2,12 +2,23 @@ namespace Litectl.ConsoleUI;
 
 internal sealed partial class Tui
 {
-    private void ConnectionMenu(ProviderDefinition provider)
+    private void ConnectProvider(ProviderDefinition provider, Page? returnTo = null)
     {
-        var parent = nav.Page;
+        if (credentials.Status(provider.Credential) is Access.Denied or Access.Ambiguous or Access.Failed or Access.Verified)
+        {
+            nav.Notice = "Default credential unavailable for creation · select a verified name or check permissions.";
+            LinkExisting(provider, returnTo);
+            return;
+        }
+        ReviewConnection(provider, provider.Credential, ConnectionAction.Create, returnTo ?? nav.Page, returnTo != null);
+    }
+
+    private void LinkExisting(ProviderDefinition provider, Page? returnTo = null)
+    {
+        var parent = returnTo ?? nav.Page;
         string name = state.For(provider).Primary;
-        void Choose(string selected) => ReviewConnection(provider, selected, ConnectionAction.Associate, parent);
-        void Existing() => nav.Push(() => new("Existing credential",
+        void Choose(string selected) => ReviewConnection(provider, selected, ConnectionAction.Associate, parent, returnTo != null);
+        nav.Push(() => new("Existing credential",
             credentials.Names.Values.Where(c => c.Status == Access.Verified).OrderBy(c => c.Name)
                 .Select(c => new Choice(c.Name, c.Name + "   " + c.Adapter, () => Choose(c.Name)))
                 .Append(new("lookup", "Enter exact name", () => nav.Ask("Existing LiteLLM credential", name, Choose))),
@@ -17,16 +28,9 @@ internal sealed partial class Tui
                 var query = nav.Page.Query.Trim();
                 nav.Ask("Existing LiteLLM credential", query == "" ? name : query, Choose);
             }), results: true);
-        var choices = new List<Choice> { new("existing", "Use existing LiteLLM credential", Existing) };
-        if (credentials.Status(name) is not (Access.Denied or Access.Ambiguous or Access.Failed))
-            choices.Insert(0, new("create", "Enter API key", () => nav.Ask("New LiteLLM credential name", credentials.Status(name) == Access.Verified ? "" : name,
-                selected => ReviewConnection(provider, selected, ConnectionAction.Create, parent), false,
-                "Enter accepts the name. Choose an unused name for a new credential.")));
-        nav.Push(() => new(state.Connected(provider, credentials) ? "Change credential" : "Connect " + provider.DisplayName,
-            choices, ["Existing models keep their credentials. Keys are stored in LiteLLM."]));
     }
 
-    private void ReviewConnection(ProviderDefinition provider, string name, ConnectionAction action, Page parent)
+    private void ReviewConnection(ProviderDefinition provider, string name, ConnectionAction action, Page parent, bool openProvider = false)
     {
         var manager = Management();
         Run("Checking connection · " + provider.DisplayName, ct => manager.Connection(provider.Id, name, action, ct), plan =>
@@ -36,7 +40,7 @@ internal sealed partial class Tui
                 {
                     nav.PopTo(parent);
                     if (outcomes.Any(o => !o.Success)) { Finished(outcomes); return; }
-                    if (action == ConnectionAction.Pause) nav.Back();
+                    if (openProvider) Provider(provider.Id);
                     Reload();
                     nav.Notice = outcomes.Last().Result;
                 }, FailedWrite);
@@ -52,6 +56,13 @@ internal sealed partial class Tui
                      .. plan.Steps.Select(s => $"{s.Description}   {s.Alias}   {s.Id}"),
                      .. plan.Steps.Any(s => s.Siblings.Length > 0) ? new[] { "Shared aliases can still route to other models." } : []],
                     $"{verb} provider · {plan.Steps.Count(s => s.Change)} model changes", () => Apply(null));
+                return;
+            }
+            if (action == ConnectionAction.Create && plan.Affected.Length == 0)
+            {
+                nav.Ask(provider.DisplayName + " API key", "", Apply, true,
+                    $"Store as {plan.Name} in LiteLLM · {settings.Gateway}",
+                    "Masked input · Enter connects · Esc cancels. Inference will not be tested.");
                 return;
             }
             List<string> lines =

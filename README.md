@@ -52,11 +52,11 @@ With a gateway configured, litectl opens on **Models**. Press **1** to preview *
 
 **Sync history** shows recent changes and failures. **Review issues** appears when something needs attention. Full syncs have their own status so checking one model does not reset the full-sync clock.
 
-Press **2** for **View models**. Type to search, press **F3** to filter by provider or status, or **F4** to select models for sync. Press **Enter** to preview your selection. Use **Catalog** to discover and add new models. Sort and filter preferences are saved per gateway on exit. Clear them with **F3** if expected results are missing.
+Press **2** for **View models**. Type to search, press **F3** to filter by provider or status, or **F4** to select models for sync. Press **Enter** to preview your selection. Use **Catalog** to discover and add new models from connected providers. Choose **F3 → Provider → All providers** to explore other catalogs. Sort and filter preferences are saved per gateway on exit. Clear them with **F3** if expected results are missing.
 
 Use [**Settings → Naming**](docs/OPERATIONS.md#naming-preferences) to set a preferred lab across providers, edit a model or review uncertain names.
 
-Under **Providers**, choose **Sync this provider** to preview one upstream. **Manage connection → Pause provider** also disables eligible serving deployments in LiteLLM, including models excluded from sync. [Review pause and resume behavior](docs/OPERATIONS.md#providers-and-availability) before confirming.
+Choose **Providers → Add provider**, select a provider and paste its API key into the masked prompt. Press Enter to store it in LiteLLM. For a connected provider, **Sync models** previews one upstream. **Pause provider** also disables eligible serving deployments in LiteLLM, including models excluded from sync. [Review pause and resume behavior](docs/OPERATIONS.md#providers-and-availability) before confirming.
 
 Choose **Settings → Synchronization → Automatic sync** for hourly, six-hour, twelve-hour, daily, weekly or custom cron schedules.
 

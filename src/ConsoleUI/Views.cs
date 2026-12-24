@@ -22,7 +22,7 @@ internal sealed partial class Tui
         providerFilter = v.Provider;
         hideAdded = v.HideAdded;
         dynamicOnly = v.DynamicOnly;
-        connectedOnly = v.ConnectedOnly;
+        allProviders = v.AllProviders;
         minimumContext = v.MinimumContext;
         maximumPrice = v.MaximumPrice;
         capabilities.Clear();
@@ -35,7 +35,7 @@ internal sealed partial class Tui
     {
         if (settings.Scope != viewScope) return;
         var next = new ViewPreferences(catalogSort, providerSort, labFilter, providerFilter, hideAdded, dynamicOnly,
-            connectedOnly, minimumContext, maximumPrice, capabilities.Count == 0 ? null : capabilities.Order().ToArray(),
+            allProviders, minimumContext, maximumPrice, capabilities.Count == 0 ? null : capabilities.Order().ToArray(),
             (int)modelOrder, modelFilter);
         string original = JsonSerializer.Serialize(savedViews);
         if (JsonSerializer.Serialize(next) == original) return;
